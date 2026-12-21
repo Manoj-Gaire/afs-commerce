@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, Package } from 'lucide-react'
+import {
+  ArrowRight,
+  CheckCircle2,
+  Package,
+  Truck,
+  XCircle,
+} from 'lucide-react'
 import Container from '../components/ui/Container'
 import SectionHeading from '../components/ui/SectionHeading'
 import Button from '../components/ui/Button'
@@ -8,33 +14,87 @@ import EmptyState from '../components/ui/EmptyState'
 import ErrorMessage from '../components/ui/ErrorMessage'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import SuccessMessage from '../components/ui/SuccessMessage'
+import CancelOrderDialog from '../components/order/CancelOrderDialog'
+import { useToast } from '../components/ui/Toast'
 import { formatPrice } from '../lib/format'
 import { cn } from '../lib/cn'
 import {
+  ORDER_TIMELINE,
+  ORDER_TIMELINE_META,
   STATUS_STYLES,
+  canCancelOrder,
   formatOrderDate,
+  orderDisplayId,
+  paymentMethodLabel,
   paymentStatusLabel,
-  shortOrderId,
   statusLabel,
 } from '../lib/orders'
-import { getMyOrders } from '../services/orderService'
+import { cancelOrder, getMyOrders } from '../services/orderService'
+
+function OrderProgressBar({ order }) {
+  const cancelled = order.status === 'cancelled'
+  const activeIndex = ORDER_TIMELINE.indexOf(order.status)
+
+  if (cancelled) {
+    return (
+      <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs font-medium text-red-700">
+        <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> This order was cancelled.
+      </div>
+    )
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="flex items-center gap-1" aria-hidden="true">
+        {ORDER_TIMELINE.map((step, index) => (
+          <span
+            key={step}
+            className={cn(
+              'h-1.5 flex-1 rounded-full',
+              index <= activeIndex ? 'bg-bronze' : 'bg-line',
+            )}
+          />
+        ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em]">
+        <span className={activeIndex >= 0 ? 'text-bronze-dark' : 'text-muted'}>
+          {ORDER_TIMELINE_META[order.status]?.label ?? statusLabel(order.status)}
+        </span>
+        <span className="text-muted">
+          Step {Math.max(1, activeIndex + 1)} of {ORDER_TIMELINE.length}
+        </span>
+      </div>
+    </div>
+  )
+}
 
 export default function OrdersPage() {
   const location = useLocation()
+  const { toast } = useToast()
   const placed = location.state?.orderPlaced
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [cancelTarget, setCancelTarget] = useState(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState('')
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true)
-    setError('')
+  const loadOrders = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true)
+      setError('')
+    }
     try {
-      setOrders(await getMyOrders())
+      const data = await getMyOrders()
+      setOrders(data)
+      if (silent) setError('')
     } catch (loadError) {
-      setError(loadError?.message || 'Unable to load your orders right now.')
+      if (!silent) {
+        setError(loadError?.message || 'Unable to load your orders right now.')
+      }
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
@@ -42,12 +102,62 @@ export default function OrdersPage() {
     loadOrders()
   }, [loadOrders])
 
+  // Keep order statuses fresh automatically so changes made by the admin (or
+  // directly in MongoDB) show up without a manual page reload.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') loadOrders({ silent: true })
+    }
+    const timer = window.setInterval(refresh, 10000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [loadOrders])
+
+  const handleCancel = async (reason) => {
+    if (!cancelTarget) return
+    setCancelling(true)
+    setCancelError('')
+    try {
+      const updated = await cancelOrder(cancelTarget._id, reason)
+      setOrders((prev) =>
+        prev.map((item) =>
+          item._id === cancelTarget._id
+            ? {
+                ...item,
+                ...(updated ?? {}),
+                status: updated?.status ?? 'cancelled',
+                paymentStatus: updated?.paymentStatus ?? item.paymentStatus,
+              }
+            : item,
+        ),
+      )
+      setNotice(
+        `Order ${orderDisplayId(cancelTarget)} has been cancelled and its items returned to stock.`,
+      )
+      toast({
+        type: 'success',
+        title: 'Order cancelled',
+        message: `Order ${orderDisplayId(cancelTarget)} was cancelled successfully.`,
+      })
+      setCancelTarget(null)
+    } catch (cancelFailure) {
+      setCancelError(cancelFailure?.message || 'Unable to cancel this order. Please try again.')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   return (
     <Container className="py-12 sm:py-16">
       <SectionHeading
         eyebrow="Orders"
-        title="Order History"
-        description="Track your purchases and review your order details."
+        title="My Orders"
+        description="Track your purchases, check delivery progress and review your order details."
       />
 
       {placed ? (
@@ -57,6 +167,8 @@ export default function OrdersPage() {
           message="Thank you for shopping with AFS Commerce. Your order is being prepared for cash-on-delivery dispatch."
         />
       ) : null}
+
+      {notice ? <SuccessMessage className="mt-6" title="Order updated" message={notice} /> : null}
 
       <div className="mt-10">
         {loading ? (
@@ -77,25 +189,29 @@ export default function OrdersPage() {
             }
           />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {orders.map((order) => {
               const itemCount = (order.items ?? []).reduce(
                 (sum, item) => sum + (item.quantity ?? 0),
                 0,
               )
+              const displayId = orderDisplayId(order)
+              const cancellable = canCancelOrder(order.status)
+              const address = order.shippingAddress ?? {}
+
               return (
                 <article
                   key={order._id}
                   className="rounded-xl border border-line bg-paper p-5 sm:p-6"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="font-display text-lg text-ink">
-                        Order #{shortOrderId(order._id)}
+                    <div className="min-w-0">
+                      <h2 className="break-all font-display text-lg text-ink">
+                        Order {displayId}
                       </h2>
-                      <p className="text-xs text-muted">
+                      <p className="mt-0.5 text-xs text-muted">
                         Placed {formatOrderDate(order.createdAt)} · {itemCount}{' '}
-                        {itemCount === 1 ? 'item' : 'items'}
+                        {itemCount === 1 ? 'item' : 'items'} · {paymentMethodLabel(order.paymentMethod)}
                       </p>
                       <p className="mt-1 font-mono text-[0.68rem] text-muted/80">{order._id}</p>
                     </div>
@@ -111,6 +227,8 @@ export default function OrdersPage() {
                       {statusLabel(order.status)}
                     </span>
                   </div>
+
+                  <OrderProgressBar order={order} />
 
                   <ul className="mt-4 flex flex-wrap gap-3">
                     {(order.items ?? []).map((item, index) => (
@@ -137,8 +255,10 @@ export default function OrdersPage() {
                           </span>
                           {item.selectedSize || item.selectedColor ? (
                             <span className="mt-0.5 block text-[0.68rem] text-muted/80">
-                              {[item.selectedSize ? `Size: ${item.selectedSize}` : '',
-                                item.selectedColor ? `Colour: ${item.selectedColor}` : '']
+                              {[
+                                item.selectedSize ? `Size: ${item.selectedSize}` : '',
+                                item.selectedColor ? `Colour: ${item.selectedColor}` : '',
+                              ]
                                 .filter(Boolean)
                                 .join(' · ')}
                             </span>
@@ -148,33 +268,45 @@ export default function OrdersPage() {
                     ))}
                   </ul>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm">
-                    <p className="text-muted">
-                      {order.shippingAddress
-                        ? [
-                            order.shippingAddress.address,
-                            order.shippingAddress.city,
-                            order.shippingAddress.country,
-                          ]
-                            .filter(Boolean)
-                            .join(', ')
-                        : '—'}
+                  <div className="mt-4 flex flex-col gap-4 border-t border-line pt-4 text-sm lg:flex-row lg:items-center lg:justify-between">
+                    <p className="text-xs leading-relaxed text-muted">
+                      {[address.address, address.city, address.district, address.province, address.country]
+                        .filter(Boolean)
+                        .join(', ') || '—'}
                     </p>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <p className="text-right font-semibold text-ink">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                      <p className="font-semibold text-ink sm:text-right">
                         Total: {formatPrice(order.total, 'NPR')}
-                        <span className="ml-2 block text-xs font-normal text-muted sm:inline">
-                          Cash on delivery · {paymentStatusLabel(order.paymentStatus)}
+                        <span className="mt-0.5 block text-xs font-normal text-muted">
+                          {paymentMethodLabel(order.paymentMethod)} · Payment{' '}
+                          {paymentStatusLabel(order.paymentStatus).toLowerCase()}
                         </span>
                       </p>
-                      <Button
-                        as={Link}
-                        to={`/orders/${order._id}`}
-                        variant="secondary"
-                        size="sm"
-                      >
-                        View Details <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {cancellable ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelError('')
+                              setCancelTarget(order)
+                            }}
+                            className="inline-flex h-9 items-center justify-center rounded-full border border-red-200 bg-red-50 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-red-700 transition-colors hover:border-red-300 hover:bg-red-100"
+                          >
+                            Cancel Order
+                          </button>
+                        ) : null}
+                        <Button
+                          as={Link}
+                          to={`/orders/${order._id}#order-progress`}
+                          variant="secondary"
+                          size="sm"
+                        >
+                          <Truck className="h-3.5 w-3.5" aria-hidden="true" /> Track Order
+                        </Button>
+                        <Button as={Link} to={`/orders/${order._id}`} size="sm">
+                          View Details <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -183,6 +315,17 @@ export default function OrdersPage() {
           </div>
         )}
       </div>
+
+      <CancelOrderDialog
+        key={cancelTarget?._id ?? 'closed'}
+        order={cancelTarget}
+        busy={cancelling}
+        error={cancelError}
+        onClose={() => {
+          if (!cancelling) setCancelTarget(null)
+        }}
+        onConfirm={handleCancel}
+      />
     </Container>
   )
 }

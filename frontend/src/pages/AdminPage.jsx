@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   Loader2,
   Package,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShoppingBag,
@@ -38,19 +41,35 @@ import {
   updateProductStock,
   toggleProductActive,
 } from '../services/productService'
-import { getAllOrders, updateOrderStatus } from '../services/orderService'
+import {
+  getAllOrders,
+  getAdminOrderById,
+  getOrderStats,
+  updateOrderStatus,
+} from '../services/orderService'
 import {
   ORDER_STATUSES,
+  ORDER_STATUS_ACTIONS,
   PAYMENT_STATUS_STYLES,
   STATUS_STYLES,
   formatOrderDateTime,
-  getNextOrderStatuses,
+  getStatusHistory,
+  orderDisplayId,
+  paymentMethodLabel,
   paymentStatusLabel,
-  shortOrderId,
   statusLabel,
+  updatedByLabel,
 } from '../lib/orders'
 
-const STATUSES_NEEDING_CONFIRMATION = ['shipped', 'delivered', 'cancelled']
+const STATUSES_NEEDING_CONFIRMATION = ['shipped', 'out_for_delivery', 'delivered', 'cancelled']
+const ORDER_PAGE_SIZES = [5, 10, 20, 50]
+const ORDER_SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'total_desc', label: 'Total: high to low' },
+  { value: 'total_asc', label: 'Total: low to high' },
+  { value: 'status', label: 'Status' },
+]
 
 const MAX_IMAGES = 6
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -119,8 +138,18 @@ export default function AdminPage() {
   const [imageAddBusyId, setImageAddBusyId] = useState(null)
 
   const [orderSearch, setOrderSearch] = useState('')
+  const [debouncedOrderSearch, setDebouncedOrderSearch] = useState('')
   const [orderStatusFilter, setOrderStatusFilter] = useState('all')
+  const [orderSort, setOrderSort] = useState('newest')
+  const [orderPage, setOrderPage] = useState(1)
+  const [orderLimit, setOrderLimit] = useState(10)
+  const [orderTotal, setOrderTotal] = useState(0)
+  const [orderPages, setOrderPages] = useState(1)
+  const [orderStats, setOrderStats] = useState(null)
+  const [orderLoading, setOrderLoading] = useState(true)
   const [viewOrder, setViewOrder] = useState(null)
+  const [viewOrderLoading, setViewOrderLoading] = useState(false)
+  const [statusNote, setStatusNote] = useState('')
   const [pendingStatus, setPendingStatus] = useState(null)
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
   const [orderError, setOrderError] = useState('')
@@ -134,27 +163,73 @@ export default function AdminPage() {
     }
   }, [formError])
 
+  const loadOrderStats = useCallback(async () => {
+    try {
+      setOrderStats(await getOrderStats())
+    } catch {
+      // Stats are supplementary; the order list still works if they fail.
+    }
+  }, [])
+
+  const loadOrders = useCallback(async () => {
+    setOrderLoading(true)
+    setOrderError('')
+    try {
+      const data = await getAllOrders({
+        status: orderStatusFilter,
+        q: debouncedOrderSearch,
+        sort: orderSort,
+        page: orderPage,
+        limit: orderLimit,
+      })
+      setOrders(data.orders)
+      setOrderTotal(data.total)
+      setOrderPages(data.pages)
+      // If the requested page disappeared (e.g. after a filter change or an
+      // order moving out of the filtered status), jump to the last valid page.
+      if (orderPage > data.pages) setOrderPage(data.pages)
+    } catch (loadError) {
+      setOrderError(loadError?.message || 'Unable to load orders right now.')
+      setOrders([])
+      setOrderTotal(0)
+      setOrderPages(1)
+    } finally {
+      setOrderLoading(false)
+    }
+  }, [orderStatusFilter, debouncedOrderSearch, orderSort, orderPage, orderLimit])
+
   const loadAll = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [productList, orderList] = await Promise.all([
-        getProducts({ limit: 100, includeInactive: true }),
-        getAllOrders().catch(() => []),
-      ])
+      const productList = await getProducts({ limit: 100, includeInactive: true })
       setProducts(productList)
-      setOrders(orderList)
     } catch (loadError) {
       setError(loadError?.message || 'Unable to load the admin dashboard.')
     } finally {
       setLoading(false)
     }
-  }, [])
+    await loadOrderStats()
+  }, [loadOrderStats])
 
   useEffect(() => {
     if (isAdmin) loadAll()
     else setLoading(false)
   }, [isAdmin, loadAll])
+
+  // Debounce the order search box so the server isn't queried on every keypress.
+  useEffect(() => {
+    if (!isAdmin) return undefined
+    const timer = setTimeout(() => {
+      setDebouncedOrderSearch(orderSearch.trim())
+      setOrderPage(1)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [isAdmin, orderSearch])
+
+  useEffect(() => {
+    if (isAdmin) loadOrders()
+  }, [isAdmin, loadOrders])
 
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -188,9 +263,9 @@ export default function AdminPage() {
         label: 'Low stock (≤5)',
         value: products.filter((p) => p.stock > 0 && p.stock <= 5).length,
       },
-      { label: 'Orders', value: orders.length },
+      { label: 'Orders', value: orderStats?.totalOrders ?? 0 },
     ],
-    [products, orders],
+    [products, orderStats],
   )
 
   // Most recently added products (for the "Recent products" requirement).
@@ -201,25 +276,37 @@ export default function AdminPage() {
     return sorted.slice(0, 5)
   }, [products])
 
-  const filteredOrders = useMemo(() => {
-    const query = orderSearch.trim().toLowerCase()
-    return orders.filter((order) => {
-      if (orderStatusFilter !== 'all' && order.status !== orderStatusFilter) return false
-      if (!query) return true
-      const haystack = [
-        String(order._id ?? ''),
-        order.user?.name,
-        order.user?.email,
-        order.shippingAddress?.name,
-        order.shippingAddress?.email,
-        order.shippingAddress?.phone,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(query)
-    })
-  }, [orders, orderSearch, orderStatusFilter])
+  const orderStatCards = useMemo(() => {
+    const byStatus = orderStats?.byStatus ?? {}
+    return [
+      { key: 'all', label: 'Total Orders', value: orderStats?.totalOrders ?? 0 },
+      ...ORDER_STATUSES.map((status) => ({
+        key: status,
+        label: statusLabel(status),
+        value: byStatus[status] ?? 0,
+      })),
+    ]
+  }, [orderStats])
+
+  const orderPageNumbers = useMemo(() => {
+    const totalPages = Math.max(1, orderPages)
+    const start = Math.max(1, Math.min(orderPage - 2, totalPages - 4))
+    const end = Math.min(totalPages, start + 4)
+    const pages = []
+    for (let page = start; page <= end; page += 1) pages.push(page)
+    return pages
+  }, [orderPage, orderPages])
+
+  const hasOrderFilters =
+    orderSearch.trim() !== '' || orderStatusFilter !== 'all' || orderSort !== 'newest'
+
+  const clearOrderFilters = () => {
+    setOrderSearch('')
+    setDebouncedOrderSearch('')
+    setOrderStatusFilter('all')
+    setOrderSort('newest')
+    setOrderPage(1)
+  }
 
   if (!isAdmin) {
     return (
@@ -640,26 +727,29 @@ export default function AdminPage() {
     }
   }
 
-  const applyOrderStatus = async (order, status) => {
+  const applyOrderStatus = async (order, status, note = '') => {
     setUpdatingOrderId(order._id)
     setOrderError('')
     try {
-      const updated = await updateOrderStatus(order._id, status)
+      const updated = await updateOrderStatus(order._id, status, note)
       const nextStatus = updated?.status ?? status
-      const mergeOrder = (item) =>
-        item._id === order._id ? { ...item, ...(updated ?? {}), status: nextStatus } : item
       if (updated) {
-        setOrders((prev) => prev.map(mergeOrder))
-        setViewOrder((prev) => (prev && prev._id === order._id ? { ...prev, ...updated, status: nextStatus } : prev))
-      } else {
-        setOrders((prev) => prev.map((item) => (item._id === order._id ? { ...item, status: nextStatus } : item)))
+        setViewOrder((prev) =>
+          prev && prev._id === order._id ? { ...prev, ...updated, status: nextStatus } : prev,
+        )
       }
       setPendingStatus(null)
-      setNotice(`Order #${shortOrderId(order._id)} marked as ${statusLabel(nextStatus)}.`)
-      if (nextStatus === 'cancelled') {
-        // Cancelling returns items to stock, so refresh products too.
-        await loadAll()
-      }
+      setStatusNote('')
+      setNotice(`Order ${orderDisplayId(order)} marked as ${statusLabel(nextStatus)}.`)
+      // Refresh the current page (an order may move out of the active status
+      // filter), the stats cards and - when stock was adjusted (cancelled or
+      // reopened) - the products.
+      const stockChanged = nextStatus === 'cancelled' || order.status === 'cancelled'
+      await Promise.all([
+        loadOrders(),
+        loadOrderStats(),
+        stockChanged ? loadAll() : Promise.resolve(),
+      ])
     } catch (statusError) {
       setPendingStatus(null)
       setOrderError(statusError?.message || 'Unable to update this order.')
@@ -668,18 +758,39 @@ export default function AdminPage() {
     }
   }
 
-  const requestOrderStatus = (order, status) => {
-    if (!order || !getNextOrderStatuses(order.status).includes(status)) return
+  const requestOrderStatus = (order, status, note = '') => {
+    if (!order || !ORDER_STATUSES.includes(status) || status === order.status) return
     setOrderError('')
-    if (STATUSES_NEEDING_CONFIRMATION.includes(status)) {
-      setPendingStatus({ order, status })
+    const reopeningCancelled = order.status === 'cancelled'
+    if (STATUSES_NEEDING_CONFIRMATION.includes(status) || reopeningCancelled) {
+      setPendingStatus({ order, status, note })
       return
     }
-    applyOrderStatus(order, status)
+    applyOrderStatus(order, status, note)
   }
 
-  const viewOrderNextStatuses = viewOrder ? getNextOrderStatuses(viewOrder.status) : []
-  const viewOrderTerminal = Boolean(viewOrder) && viewOrderNextStatuses.length === 0
+  const openOrderDetails = async (order) => {
+    setOrderError('')
+    setStatusNote('')
+    setViewOrder(order)
+    setViewOrderLoading(true)
+    try {
+      const full = await getAdminOrderById(order._id)
+      if (full) {
+        setViewOrder((prev) => (prev && prev._id === order._id ? { ...prev, ...full } : prev))
+      }
+    } catch (detailError) {
+      setOrderError(detailError?.message || 'Unable to load complete order details.')
+    } finally {
+      setViewOrderLoading(false)
+    }
+  }
+
+  // Admins can move an order to any status, so every status except the
+  // current one is offered in the detail modal.
+  const viewOrderStatusOptions = viewOrder
+    ? ORDER_STATUSES.filter((status) => status !== viewOrder.status)
+    : []
 
   const fieldProps = (field) => ({
     value: form[field],
@@ -1549,12 +1660,42 @@ export default function AdminPage() {
           </div>
         ) : null}
 
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+          {orderStatCards.map((card) => {
+            const active = orderStatusFilter === card.key
+            return (
+              <button
+                key={card.key}
+                type="button"
+                onClick={() => {
+                  setOrderStatusFilter(card.key)
+                  setOrderPage(1)
+                }}
+                aria-pressed={active}
+                className={cn(
+                  'rounded-xl border px-4 py-3 text-left transition-colors',
+                  active
+                    ? 'border-bronze bg-bronze-soft/60'
+                    : 'border-line bg-paper hover:border-ink/25',
+                )}
+              >
+                <span className="block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted">
+                  {card.label}
+                </span>
+                <span className="mt-1 block font-display text-2xl text-ink">
+                  {orderStats ? card.value : '—'}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
         <div className="mt-8">
-          {loading ? (
+          {orderLoading && orders.length === 0 ? (
             <div className="flex justify-center py-12">
               <LoadingSpinner showLabel label="Loading orders…" />
             </div>
-          ) : orders.length === 0 ? (
+          ) : orderTotal === 0 && !hasOrderFilters ? (
             <EmptyState
               icon={ShoppingBag}
               title="No orders yet"
@@ -1562,8 +1703,8 @@ export default function AdminPage() {
             />
           ) : (
             <>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="relative w-full sm:max-w-sm">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="relative w-full lg:max-w-sm">
                   <Search
                     className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
                     aria-hidden="true"
@@ -1577,7 +1718,7 @@ export default function AdminPage() {
                     className={cn(fieldBase, 'pl-10 pr-3', fieldIdle)}
                   />
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label
                     htmlFor="admin-order-status-filter"
                     className="text-xs font-semibold uppercase tracking-[0.14em] text-muted"
@@ -1587,7 +1728,10 @@ export default function AdminPage() {
                   <select
                     id="admin-order-status-filter"
                     value={orderStatusFilter}
-                    onChange={(event) => setOrderStatusFilter(event.target.value)}
+                    onChange={(event) => {
+                      setOrderStatusFilter(event.target.value)
+                      setOrderPage(1)
+                    }}
                     className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
                   >
                     <option value="all">All statuses</option>
@@ -1597,28 +1741,73 @@ export default function AdminPage() {
                       </option>
                     ))}
                   </select>
+                  <label
+                    htmlFor="admin-order-sort"
+                    className="ml-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted"
+                  >
+                    Sort
+                  </label>
+                  <select
+                    id="admin-order-sort"
+                    value={orderSort}
+                    onChange={(event) => {
+                      setOrderSort(event.target.value)
+                      setOrderPage(1)
+                    }}
+                    className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
+                  >
+                    {ORDER_SORT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      loadOrders()
+                      loadOrderStats()
+                    }}
+                    disabled={orderLoading}
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-paper px-3.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={cn('h-3.5 w-3.5', orderLoading && 'animate-spin')}
+                      aria-hidden="true"
+                    />
+                    Refresh
+                  </button>
                 </div>
               </div>
 
-              <p className="mt-4 text-xs text-muted">
-                Showing {filteredOrders.length} of {orders.length}{' '}
-                {orders.length === 1 ? 'order' : 'orders'}
-              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                <p>
+                  {orderTotal === 0
+                    ? 'No orders match the current filters.'
+                    : `Showing ${(orderPage - 1) * orderLimit + 1}–${Math.min(
+                        orderPage * orderLimit,
+                        orderTotal,
+                      )} of ${orderTotal} ${orderTotal === 1 ? 'order' : 'orders'}`}
+                </p>
+                {hasOrderFilters ? (
+                  <button
+                    type="button"
+                    onClick={clearOrderFilters}
+                    className="font-semibold text-bronze hover:underline"
+                  >
+                    Clear filters
+                  </button>
+                ) : null}
+              </div>
 
-              {filteredOrders.length === 0 ? (
+              {orderTotal === 0 ? (
                 <div className="mt-4">
                   <EmptyState
                     icon={Search}
                     title="No matching orders"
                     description="No orders match your search or status filter. Try a different query."
                     action={
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setOrderSearch('')
-                          setOrderStatusFilter('all')
-                        }}
-                      >
+                      <Button variant="secondary" onClick={clearOrderFilters}>
                         Clear filters
                       </Button>
                     }
@@ -1626,62 +1815,73 @@ export default function AdminPage() {
                 </div>
               ) : (
                 <div className="mt-4 overflow-x-auto rounded-xl border border-line bg-paper">
-                  <table className="w-full min-w-[940px] text-left">
+                  <table className="w-full min-w-[1220px] text-left">
                     <thead>
                       <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-[0.14em] text-muted">
-                        <th className="px-4 py-3 font-semibold">Order</th>
-                        <th className="px-4 py-3 font-semibold">Customer</th>
-                        <th className="px-4 py-3 font-semibold">Items</th>
-                        <th className="px-4 py-3 font-semibold">Total</th>
-                        <th className="px-4 py-3 font-semibold">Payment</th>
-                        <th className="px-4 py-3 font-semibold">Status</th>
+                        <th className="px-4 py-3 font-semibold">Order ID</th>
+                        <th className="px-4 py-3 font-semibold">Customer Name</th>
+                        <th className="px-4 py-3 font-semibold">Customer Email</th>
+                        <th className="px-4 py-3 font-semibold">Phone</th>
+                        <th className="px-4 py-3 font-semibold">Order Date</th>
+                        <th className="px-4 py-3 text-center font-semibold">Products</th>
+                        <th className="px-4 py-3 text-right font-semibold">Total Amount</th>
+                        <th className="px-4 py-3 font-semibold">Payment Method</th>
+                        <th className="px-4 py-3 font-semibold">Order Status</th>
                         <th className="px-4 py-3 font-semibold">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
-                      {filteredOrders.map((order) => {
+                      {orders.map((order) => {
                         const busy = updatingOrderId === order._id
-                        const nextStatuses = getNextOrderStatuses(order.status)
-                        const terminal = nextStatuses.length === 0
+                        const customerName =
+                          order.customerDetails?.name ??
+                          order.shippingAddress?.name ??
+                          order.user?.name ??
+                          '—'
+                        const customerEmail =
+                          order.customerDetails?.email ??
+                          order.shippingAddress?.email ??
+                          order.user?.email ??
+                          '—'
+                        const customerPhone =
+                          order.customerDetails?.phone ?? order.shippingAddress?.phone ?? '—'
+                        const productCount = (order.items ?? []).reduce(
+                          (sum, item) => sum + (Number(item.quantity) || 0),
+                          0,
+                        )
+                        const displayId = orderDisplayId(order)
                         return (
                           <tr key={order._id} className="align-top hover:bg-ink/[0.02]">
-                            <td className="px-4 py-3 text-sm text-ink">
-                              #{shortOrderId(order._id)}
-                              <span className="block text-xs text-muted">
-                                {formatDate(order.createdAt)}
+                            <td className="px-4 py-3 text-sm">
+                              <span className="block break-all font-mono text-xs font-semibold text-ink">
+                                {displayId}
+                              </span>
+                              <span className="mt-0.5 block font-mono text-[0.62rem] text-muted/80">
+                                {order._id}
                               </span>
                             </td>
-                            <td className="px-4 py-3 text-sm text-ink/70">
-                              {order.user?.name ?? order.shippingAddress?.name ?? '—'}
-                              <span className="block text-xs text-muted">
-                                {order.user?.email ?? order.shippingAddress?.email ?? ''}
-                              </span>
-                              <span className="block text-xs text-muted">
-                                {order.shippingAddress
-                                  ? `${[
-                                      order.shippingAddress.address,
-                                      order.shippingAddress.city,
-                                      order.shippingAddress.country,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(', ')}${
-                                      order.shippingAddress.phone
-                                        ? ` · ${order.shippingAddress.phone}`
-                                        : ''
-                                    }`
-                                  : ''}
+                            <td className="px-4 py-3 text-sm font-medium text-ink">{customerName}</td>
+                            <td className="max-w-[200px] break-all px-4 py-3 text-sm text-ink/70">
+                              {customerEmail}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-sm text-ink/70">
+                              {customerPhone}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-sm text-ink/70">
+                              {formatOrderDateTime(order.createdAt)}
+                            </td>
+                            <td className="px-4 py-3 text-center text-sm text-ink/70">
+                              <span className="font-semibold text-ink">{productCount}</span>
+                              <span className="block text-[0.68rem] text-muted">
+                                {(order.items ?? []).length}{' '}
+                                {(order.items ?? []).length === 1 ? 'line' : 'lines'}
                               </span>
                             </td>
-                            <td className="max-w-[220px] px-4 py-3 text-sm text-ink/70">
-                              {(order.items ?? [])
-                                .map((item) => `${item.name} ×${item.quantity}`)
-                                .join(', ')}
-                            </td>
-                            <td className="px-4 py-3 text-sm font-medium text-ink">
+                            <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-semibold text-ink">
                               {formatPrice(order.total, 'NPR')}
                             </td>
                             <td className="px-4 py-3 text-xs text-ink/70">
-                              COD
+                              {paymentMethodLabel(order.paymentMethod)}
                               <span
                                 className={cn(
                                   'mt-1 block w-fit rounded-full px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
@@ -1702,39 +1902,53 @@ export default function AdminPage() {
                                 {statusLabel(order.status)}
                               </span>
                               <label className="sr-only" htmlFor={`status-${order._id}`}>
-                                Status for order {shortOrderId(order._id)}
+                                Change status for order {displayId}
                               </label>
                               <select
                                 id={`status-${order._id}`}
                                 value={order.status}
                                 onChange={(event) => requestOrderStatus(order, event.target.value)}
-                                disabled={busy || terminal}
-                                title={
-                                  order.status === 'cancelled'
-                                    ? 'Cancelled orders cannot be reopened.'
-                                    : order.status === 'delivered'
-                                      ? 'Delivered orders are final.'
-                                      : 'Update order status'
-                                }
-                                className="block h-9 rounded-lg border border-line bg-paper px-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30 disabled:opacity-60"
+                                disabled={busy}
+                                title="Change order status"
+                                className="block h-9 w-full min-w-[170px] rounded-lg border border-line bg-paper px-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30 disabled:opacity-60"
                               >
-                                {[order.status, ...nextStatuses].map((status) => (
+                                {ORDER_STATUSES.map((status) => (
                                   <option key={status} value={status}>
-                                    {statusLabel(status)}
+                                    {status === order.status
+                                      ? `${statusLabel(status)} (current)`
+                                      : statusLabel(status)}
                                   </option>
                                 ))}
                               </select>
                             </td>
                             <td className="px-4 py-3">
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => setViewOrder(order)}
-                                aria-label={`View order ${shortOrderId(order._id)}`}
-                              >
-                                <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
-                              </Button>
+                              <div className="flex flex-col gap-2">
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => openOrderDetails(order)}
+                                  aria-label={`View details for order ${displayId}`}
+                                >
+                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View Details
+                                </Button>
+                                {order.status === 'pending' ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => requestOrderStatus(order, 'confirmed')}
+                                    disabled={busy}
+                                    aria-label={`Confirm order ${displayId}`}
+                                  >
+                                    {busy ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    )}
+                                    Confirm
+                                  </Button>
+                                ) : null}
+                              </div>
                             </td>
                           </tr>
                         )
@@ -1743,6 +1957,68 @@ export default function AdminPage() {
                   </table>
                 </div>
               )}
+
+              {orderTotal > 0 ? (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2 text-xs text-muted">
+                    <label htmlFor="admin-order-page-size" className="font-semibold uppercase tracking-[0.12em]">
+                      Rows per page
+                    </label>
+                    <select
+                      id="admin-order-page-size"
+                      value={orderLimit}
+                      onChange={(event) => {
+                        setOrderLimit(Number(event.target.value))
+                        setOrderPage(1)
+                      }}
+                      className="h-9 rounded-lg border border-line bg-paper px-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
+                    >
+                      {ORDER_PAGE_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <nav className="flex items-center gap-1" aria-label="Order pages">
+                    <button
+                      type="button"
+                      onClick={() => setOrderPage((page) => Math.max(1, page - 1))}
+                      disabled={orderPage <= 1 || orderLoading}
+                      aria-label="Previous page"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    {orderPageNumbers.map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        onClick={() => setOrderPage(page)}
+                        disabled={orderLoading}
+                        aria-current={page === orderPage ? 'page' : undefined}
+                        className={cn(
+                          'inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-sm font-medium transition-colors disabled:opacity-60',
+                          page === orderPage
+                            ? 'border-bronze bg-bronze text-white'
+                            : 'border-line bg-paper text-ink/70 hover:border-ink/40 hover:text-ink',
+                        )}
+                      >
+                        {page}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setOrderPage((page) => Math.min(orderPages, page + 1))}
+                      disabled={orderPage >= orderPages || orderLoading}
+                      aria-label="Next page"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </nav>
+                </div>
+              ) : null}
             </>
           )}
         </div>
@@ -1755,7 +2031,7 @@ export default function AdminPage() {
           aria-modal="true"
           aria-labelledby="order-modal-title"
         >
-          <div className="relative w-full max-w-2xl rounded-2xl border border-line bg-paper p-6 shadow-2xl sm:p-8">
+          <div className="relative w-full max-w-3xl rounded-2xl border border-line bg-paper p-6 shadow-2xl sm:p-8">
             <button
               type="button"
               onClick={() => setViewOrder(null)}
@@ -1770,13 +2046,16 @@ export default function AdminPage() {
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-bronze-dark">
                   Order details
                 </p>
-                <h2 id="order-modal-title" className="mt-1 font-display text-2xl text-ink">
-                  Order #{shortOrderId(viewOrder._id)}
+                <h2 id="order-modal-title" className="mt-1 break-all font-display text-2xl text-ink">
+                  Order {orderDisplayId(viewOrder)}
                 </h2>
                 <p className="mt-1 text-xs text-muted">
                   Placed {formatOrderDateTime(viewOrder.createdAt)}
+                  {viewOrderLoading ? ' · Loading full details…' : ''}
                 </p>
-                <p className="mt-0.5 font-mono text-[0.68rem] text-muted/80">{viewOrder._id}</p>
+                <p className="mt-0.5 break-all font-mono text-[0.68rem] text-muted/80">
+                  {viewOrder._id}
+                </p>
               </div>
               <span
                 className={cn(
@@ -1797,28 +2076,55 @@ export default function AdminPage() {
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-line bg-canvas/50 p-4 text-sm">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                  Customer
+                  Customer details
                 </p>
                 <p className="mt-2 font-medium text-ink">
-                  {viewOrder.user?.name ?? viewOrder.shippingAddress?.name ?? '—'}
+                  {viewOrder.customerDetails?.name ??
+                    viewOrder.user?.name ??
+                    viewOrder.shippingAddress?.name ??
+                    '—'}
                 </p>
-                <p className="text-xs text-muted">
-                  {viewOrder.user?.email ?? viewOrder.shippingAddress?.email ?? ''}
+                <p className="break-all text-xs text-muted">
+                  {viewOrder.customerDetails?.email ??
+                    viewOrder.user?.email ??
+                    viewOrder.shippingAddress?.email ??
+                    ''}
                 </p>
                 <p className="mt-2 text-xs leading-relaxed text-muted">
-                  {viewOrder.shippingAddress?.phone ?? ''}
-                  {viewOrder.shippingAddress ? (
+                  Phone:{' '}
+                  <span className="font-medium text-ink/80">
+                    {viewOrder.customerDetails?.phone ?? viewOrder.shippingAddress?.phone ?? '—'}
+                  </span>
+                  {(viewOrder.customerDetails?.altPhone ?? viewOrder.shippingAddress?.altPhone) ? (
+                    <span className="block">
+                      Alternative phone:{' '}
+                      {viewOrder.customerDetails?.altPhone ?? viewOrder.shippingAddress?.altPhone}
+                    </span>
+                  ) : null}
+                </p>
+                {viewOrder.shippingAddress ? (
+                  <div className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-ink/75">
+                    <span className="block font-semibold uppercase tracking-[0.12em] text-muted">
+                      Shipping address
+                    </span>
+                    <span className="mt-1 block">{viewOrder.shippingAddress.address}</span>
                     <span className="block">
                       {[
-                        viewOrder.shippingAddress.address,
                         viewOrder.shippingAddress.city,
-                        viewOrder.shippingAddress.country,
+                        viewOrder.shippingAddress.district,
+                        viewOrder.shippingAddress.province,
+                        viewOrder.shippingAddress.country || 'Nepal',
                       ]
                         .filter(Boolean)
                         .join(', ')}
                     </span>
-                  ) : null}
-                </p>
+                    {viewOrder.shippingAddress.landmark ? (
+                      <span className="mt-1 block text-muted">
+                        Landmark: {viewOrder.shippingAddress.landmark}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
                 {viewOrder.shippingAddress?.instructions ? (
                   <p className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs leading-relaxed text-ink/75">
                     <span className="block font-semibold text-ink/70">Delivery instructions</span>
@@ -1831,7 +2137,9 @@ export default function AdminPage() {
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                   Payment &amp; status
                 </p>
-                <p className="mt-2 font-medium text-ink">Cash on Delivery (COD)</p>
+                <p className="mt-2 font-medium text-ink">
+                  {paymentMethodLabel(viewOrder.paymentMethod)}
+                </p>
                 <p className="mt-1 flex items-center gap-2 text-xs text-muted">
                   Payment:
                   <span
@@ -1844,89 +2152,181 @@ export default function AdminPage() {
                     {paymentStatusLabel(viewOrder.paymentStatus)}
                   </span>
                 </p>
+
                 <label
-                  htmlFor="order-modal-status"
+                  htmlFor="order-modal-note"
                   className="mt-4 block text-xs font-semibold uppercase tracking-[0.14em] text-muted"
                 >
-                  Update status
+                  Status note <span className="font-normal normal-case tracking-normal">(optional)</span>
                 </label>
-                <select
-                  id="order-modal-status"
-                  value={viewOrder.status}
-                  onChange={(event) => requestOrderStatus(viewOrder, event.target.value)}
-                  disabled={updatingOrderId === viewOrder._id || viewOrderTerminal}
-                  title={
-                    viewOrder.status === 'cancelled'
-                      ? 'Cancelled orders cannot be reopened.'
-                      : viewOrder.status === 'delivered'
-                        ? 'Delivered orders are final.'
-                        : 'Update order status'
-                  }
-                  className="mt-1.5 h-10 w-full rounded-lg border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30 disabled:opacity-60"
-                >
-                  {[viewOrder.status, ...viewOrderNextStatuses].map((status) => (
-                    <option key={status} value={status}>
-                      {statusLabel(status)}
-                    </option>
-                  ))}
-                </select>
+                <textarea
+                  id="order-modal-note"
+                  rows={2}
+                  maxLength={500}
+                  value={statusNote}
+                  onChange={(event) => setStatusNote(event.target.value)}
+                  placeholder="Optional note shown in the order history"
+                  disabled={updatingOrderId === viewOrder._id}
+                  className="mt-1.5 w-full resize-y rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-bronze/30 disabled:opacity-60"
+                />
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {viewOrderStatusOptions.map((status) => {
+                    const busy = updatingOrderId === viewOrder._id
+                    const isCancel = status === 'cancelled'
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => requestOrderStatus(viewOrder, status, statusNote)}
+                        disabled={busy}
+                        className={cn(
+                          'inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+                          isCancel
+                            ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400'
+                            : 'bg-ink text-paper hover:bg-ink/90 focus-visible:ring-bronze',
+                        )}
+                      >
+                        {busy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : isCancel ? (
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {ORDER_STATUS_ACTIONS[status] ?? `Mark as ${statusLabel(status)}`}
+                      </button>
+                    )
+                  })}
+                </div>
                 {updatingOrderId === viewOrder._id ? (
                   <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Updating
                     status…
                   </p>
-                ) : viewOrder.status === 'cancelled' ? (
-                  <p className="mt-2 text-xs text-muted">Cancelled orders cannot be reopened.</p>
-                ) : viewOrder.status === 'delivered' ? (
-                  <p className="mt-2 text-xs text-muted">Delivered orders are final and cannot be changed.</p>
-                ) : null}
+                ) : (
+                  <p className="mt-2 text-[0.7rem] leading-relaxed text-muted">
+                    {viewOrder.status === 'cancelled'
+                      ? 'This order is cancelled. Choosing any other status reopens it and reserves its items from stock again.'
+                      : 'All statuses are available. Cancelling returns items to stock. Changes are saved to MongoDB and appear automatically in the customer’s My Orders page.'}
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="mt-5 rounded-xl border border-line">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-[0.14em] text-muted">
-                    <th className="px-4 py-2.5 font-semibold">Product</th>
-                    <th className="px-4 py-2.5 font-semibold">Qty</th>
-                    <th className="px-4 py-2.5 text-right font-semibold">Line total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {(viewOrder.items ?? []).map((item, index) => (
-                    <tr key={`${item.product}-${index}`}>
-                      <td className="px-4 py-3">
-                        <span className="block font-medium text-ink">{item.name}</span>
-                        <span className="text-xs text-muted">
-                          {formatPrice(item.price, 'NPR')} each
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-ink/70">{item.quantity}</td>
-                      <td className="px-4 py-3 text-right font-medium text-ink">
-                        {formatPrice(item.price * item.quantity, 'NPR')}
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-[0.14em] text-muted">
+                      <th className="px-4 py-2.5 font-semibold">Product</th>
+                      <th className="px-4 py-2.5 text-center font-semibold">Qty</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Unit price</th>
+                      <th className="px-4 py-2.5 text-right font-semibold">Line total</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {(viewOrder.items ?? []).map((item, index) => (
+                      <tr key={`${item.product}-${index}`}>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            {item.image ? (
+                              <img
+                                src={item.image}
+                                alt=""
+                                className="h-11 w-10 shrink-0 rounded-md object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <span className="flex h-11 w-10 shrink-0 items-center justify-center rounded-md bg-canvas">
+                                <Package className="h-4 w-4 text-muted" aria-hidden="true" />
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <span className="block font-medium text-ink">{item.name}</span>
+                              {item.selectedSize || item.selectedColor ? (
+                                <span className="block text-xs text-muted">
+                                  {[
+                                    item.selectedSize ? `Size: ${item.selectedSize}` : '',
+                                    item.selectedColor ? `Colour: ${item.selectedColor}` : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-center text-ink/70">{item.quantity}</td>
+                        <td className="px-4 py-3 text-right text-ink/70">
+                          {formatPrice(item.price, 'NPR')}
+                        </td>
+                        <td className="px-4 py-3 text-right font-medium text-ink">
+                          {formatPrice(item.price * item.quantity, 'NPR')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <dl className="space-y-2 border-t border-line p-4 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-muted">Subtotal</dt>
                   <dd className="font-medium text-ink">{formatPrice(viewOrder.subtotal, 'NPR')}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted">Delivery</dt>
+                  <dt className="text-muted">Shipping cost</dt>
                   <dd className="font-medium text-ink">
-                    {Number(viewOrder.shippingFee) === 0
+                    {Number(viewOrder.shippingFee ?? viewOrder.shippingCost) === 0
                       ? 'Free'
-                      : formatPrice(viewOrder.shippingFee, 'NPR')}
+                      : formatPrice(viewOrder.shippingFee ?? viewOrder.shippingCost, 'NPR')}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Discount</dt>
+                  <dd className="font-medium text-ink">
+                    {Number(viewOrder.discount) > 0
+                      ? `− ${formatPrice(viewOrder.discount, 'NPR')}`
+                      : '—'}
                   </dd>
                 </div>
                 <div className="flex justify-between border-t border-line pt-2 text-base">
-                  <dt className="font-semibold text-ink">Total</dt>
-                  <dd className="font-semibold text-ink">{formatPrice(viewOrder.total, 'NPR')}</dd>
+                  <dt className="font-semibold text-ink">Grand Total</dt>
+                  <dd className="font-semibold text-ink">
+                    {formatPrice(viewOrder.total ?? viewOrder.totalAmount, 'NPR')}
+                  </dd>
                 </div>
               </dl>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-line p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+                Status history
+              </p>
+              <ol className="mt-3 space-y-3">
+                {getStatusHistory(viewOrder).map((entry, index) => (
+                  <li key={`${entry.status}-${index}`} className="flex items-start gap-3 text-sm">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full',
+                        entry.status === 'cancelled' ? 'bg-red-500' : 'bg-bronze',
+                      )}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <p className="font-medium text-ink">{statusLabel(entry.status)}</p>
+                        <p className="text-xs text-muted">
+                          {formatOrderDateTime(entry.updatedAt)}
+                        </p>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted">
+                        Updated by {updatedByLabel(entry.updatedBy)}
+                        {entry.note ? ` · ${entry.note}` : ''}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
 
             <div className="mt-6 flex justify-end">
@@ -1952,14 +2352,20 @@ export default function AdminPage() {
             </h2>
             <p id="order-confirm-description" className="mt-2 text-sm leading-relaxed text-ink/75">
               {pendingStatus.status === 'cancelled'
-                ? `Cancel order #${shortOrderId(pendingStatus.order._id)}? Its items will be returned to stock${
+                ? `Cancel order ${orderDisplayId(pendingStatus.order)}? Its items will be returned to stock${
                     pendingStatus.order.paymentStatus === 'paid'
                       ? ' and the payment marked as refunded'
                       : ''
-                  }. This cannot be undone.`
-                : pendingStatus.status === 'delivered'
-                  ? `Mark order #${shortOrderId(pendingStatus.order._id)} as delivered? For Cash on Delivery, payment will be recorded as paid.`
-                  : `Mark order #${shortOrderId(pendingStatus.order._id)} as shipped? The customer will see the updated delivery progress.`}
+                  }.`
+                : pendingStatus.order.status === 'cancelled'
+                  ? `Reopen order ${orderDisplayId(pendingStatus.order)} and set it to ${statusLabel(pendingStatus.status)}? Its items will be reserved from stock again; if there is not enough stock the change will be rejected.`
+                  : pendingStatus.status === 'delivered'
+                    ? `Mark order ${orderDisplayId(pendingStatus.order)} as delivered? For Cash on Delivery, payment will be recorded as paid.`
+                    : pendingStatus.status === 'out_for_delivery'
+                      ? `Mark order ${orderDisplayId(pendingStatus.order)} as out for delivery? The customer will see that their parcel is on the way.`
+                      : pendingStatus.status === 'shipped'
+                        ? `Mark order ${orderDisplayId(pendingStatus.order)} as shipped? The customer will see the updated delivery progress.`
+                        : `Change order ${orderDisplayId(pendingStatus.order)} from ${statusLabel(pendingStatus.order.status)} to ${statusLabel(pendingStatus.status)}?`}
             </p>
             <div className="mt-6 flex flex-wrap justify-end gap-2">
               <Button
@@ -1972,7 +2378,9 @@ export default function AdminPage() {
               </Button>
               <Button
                 type="button"
-                onClick={() => applyOrderStatus(pendingStatus.order, pendingStatus.status)}
+                onClick={() =>
+                  applyOrderStatus(pendingStatus.order, pendingStatus.status, pendingStatus.note)
+                }
                 disabled={updatingOrderId === pendingStatus.order._id}
               >
                 {updatingOrderId === pendingStatus.order._id ? (
@@ -1980,6 +2388,7 @@ export default function AdminPage() {
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Updating…
                   </>
                 ) : (
+                  ORDER_STATUS_ACTIONS[pendingStatus.status] ??
                   `Confirm ${statusLabel(pendingStatus.status)}`
                 )}
               </Button>

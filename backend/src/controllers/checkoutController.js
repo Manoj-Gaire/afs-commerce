@@ -3,27 +3,47 @@ import Product, { PRODUCT_CATEGORIES } from '../models/Product.js';
 import { getImageUrl } from '../utils/productImages.js';
 import {
   FREE_SHIPPING_THRESHOLD_NPR,
-  SHIPPING_FEE_NPR,
   computeDeliveryCharge,
 } from '../config/shipping.js';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import {
+  roundMoney,
+  validateCustomerAndShipping,
+} from '../utils/orderValidation.js';
 
 const badRequest = (res, message, errors) =>
   res.status(400).json({ success: false, message, ...(errors ? { errors } : {}) });
+
+const EMPTY_ADDRESS = {
+  name: '',
+  email: '',
+  phone: '',
+  altPhone: '',
+  province: '',
+  district: '',
+  address: '',
+  landmark: '',
+  city: '',
+  country: '',
+  instructions: '',
+};
 
 /**
  * Validate a checkout cart without creating an order.
  *
  * POST /api/checkout/validate
  *
- * Body: { items: [{ productId, quantity, selectedSize, selectedColor }] }
+ * Body: { items: [{ productId, quantity, selectedSize, selectedColor }],
+ *         shippingAddress?: { name, email, phone, altPhone, province,
+ *                            district, city, address, landmark, country,
+ *                            instructions } }
  *
- * Returns: { items: [{ product, quantity, price, selectedSize, selectedColor, subtotal }],
- *            subtotal, shippingFee, total }
+ * Returns: { items: [{ product, productId, name, price, quantity,
+ *                      selectedSize, selectedColor, image, subtotal, stock }],
+ *            subtotal, shippingFee, discount, total, shippingAddress,
+ *            customerDetails, freeShippingThreshold, amountToFreeShipping }
  *
- * This endpoint performs server-side price and stock validation. The client
- * must never be trusted to submit prices or totals.
+ * This endpoint performs server-side price, variant and stock validation.
+ * The client must never be trusted to submit prices or totals.
  */
 export const validateCheckout = async (req, res, next) => {
   try {
@@ -34,99 +54,33 @@ export const validateCheckout = async (req, res, next) => {
         { field: 'items', message: 'Your cart is empty.' },
       ]);
     }
+    if (items.length > 100) {
+      return badRequest(res, 'An order can contain at most 100 distinct products.', [
+        { field: 'items', message: 'An order can contain at most 100 distinct products.' },
+      ]);
+    }
 
-    // Validate shipping information only when an address is actually supplied.
-    // The validate endpoint is primarily for cart/price/stock validation;
-    // shipping is validated again at order creation (Step 3).
-    let cleanAddress = {
-      name: '',
-      email: '',
-      phone: '',
-      province: '',
-      district: '',
-      address: '',
-      city: '',
-      country: '',
-      instructions: '',
-    };
+    // Validate customer + shipping information only when an address is
+    // actually supplied. The validate endpoint is also used for cart-only
+    // validation; shipping is validated again at order creation.
+    let cleanAddress = { ...EMPTY_ADDRESS };
+    let customerDetails = { name: '', email: '', phone: '', altPhone: '' };
 
-    if (shippingAddress && typeof shippingAddress === 'object') {
-      cleanAddress = {
-        name: typeof shippingAddress.name === 'string' ? shippingAddress.name.trim() : '',
-        email: typeof shippingAddress.email === 'string' ? shippingAddress.email.trim().toLowerCase() : '',
-        phone: typeof shippingAddress.phone === 'string' ? shippingAddress.phone.trim() : '',
-        province: typeof shippingAddress.province === 'string' ? shippingAddress.province.trim() : '',
-        district: typeof shippingAddress.district === 'string' ? shippingAddress.district.trim() : '',
-        address: typeof shippingAddress.address === 'string' ? shippingAddress.address.trim() : '',
-        city: typeof shippingAddress.city === 'string' ? shippingAddress.city.trim() : '',
-        country: typeof shippingAddress.country === 'string' ? shippingAddress.country.trim() : '',
-        instructions:
-          typeof shippingAddress.instructions === 'string'
-            ? shippingAddress.instructions.trim()
-            : '',
-      };
-
-      const shippingErrors = [];
-
-      const requiredFields = [
-        ['name', 'Full name'],
-        ['email', 'Email address'],
-        ['phone', 'Phone number'],
-        ['province', 'Province'],
-        ['district', 'District'],
-        ['address', 'Delivery address'],
-        ['city', 'City'],
-      ];
-      for (const [field, label] of requiredFields) {
-        if (!cleanAddress[field]) {
-          shippingErrors.push({
-            field: `shippingAddress.${field}`,
-            message: `${label} is required.`,
-          });
-        }
+    if (shippingAddress !== undefined && shippingAddress !== null) {
+      const validation = validateCustomerAndShipping(shippingAddress);
+      if (validation.errors.length > 0) {
+        return badRequest(
+          res,
+          'Please correct the customer and shipping information.',
+          validation.errors,
+        );
       }
-
-      const maxLengths = [
-        ['name', 'Full name', 80],
-        ['email', 'Email address', 120],
-        ['phone', 'Phone number', 30],
-        ['province', 'Province', 80],
-        ['district', 'District', 80],
-        ['address', 'Delivery address', 250],
-        ['city', 'City', 80],
-        ['country', 'Country', 80],
-        ['instructions', 'Delivery instructions', 500],
-      ];
-      for (const [field, label, max] of maxLengths) {
-        if (cleanAddress[field].length > max) {
-          shippingErrors.push({
-            field: `shippingAddress.${field}`,
-            message: `${label} must be ${max} characters or fewer.`,
-          });
-        }
-      }
-
-      if (cleanAddress.email && !EMAIL_PATTERN.test(cleanAddress.email)) {
-        shippingErrors.push({
-          field: 'shippingAddress.email',
-          message: 'Please enter a valid email address.',
-        });
-      }
-
-      const digits = cleanAddress.phone.replace(/\D/g, '');
-      if (cleanAddress.phone && digits.length < 7) {
-        shippingErrors.push({
-          field: 'shippingAddress.phone',
-          message: 'Please enter a valid phone number.',
-        });
-      }
-
-      if (shippingErrors.length > 0) {
-        return badRequest(res, 'Please correct the shipping information.', shippingErrors);
-      }
+      cleanAddress = validation.shippingAddress;
+      customerDetails = validation.customerDetails;
     }
 
     const merged = new Map();
+    const totalsByProduct = new Map();
     for (const raw of items) {
       const productId = raw?.productId ?? raw?.id ?? raw?.product;
       const quantity = Number(raw?.quantity ?? 1);
@@ -146,16 +100,19 @@ export const validateCheckout = async (req, res, next) => {
 
       const key = `${String(productId)}|${selectedSize}|${selectedColor}`;
       merged.set(key, {
-        productId,
+        productId: String(productId),
         quantity: (merged.get(key)?.quantity ?? 0) + quantity,
         selectedSize,
         selectedColor,
       });
+      totalsByProduct.set(
+        String(productId),
+        (totalsByProduct.get(String(productId)) ?? 0) + quantity,
+      );
     }
 
     // Fetch all products from the database in one query.
-    const productIds = [...merged.keys()].map((k) => k.split('|')[0]);
-    const uniqueProductIds = [...new Set(productIds)];
+    const uniqueProductIds = [...totalsByProduct.keys()];
     const products = await Product.find({
       _id: { $in: uniqueProductIds },
     }).lean();
@@ -169,10 +126,10 @@ export const validateCheckout = async (req, res, next) => {
     const validatedItems = [];
     let subtotal = 0;
 
-    for (const [key, { productId, quantity, selectedSize, selectedColor }] of merged.entries()) {
+    for (const [, { productId, quantity, selectedSize, selectedColor }] of merged.entries()) {
       const product = byId.get(productId);
 
-      // Product deleted or deactivated.
+      // Product deleted, deactivated or invalid category.
       if (!product) {
         return res.status(404).json({
           success: false,
@@ -180,33 +137,44 @@ export const validateCheckout = async (req, res, next) => {
         });
       }
 
-      // Out of stock.
-      if (product.stock <= 0) {
-        return badRequest(res, `"${product.name}" is out of stock.`, [
-          {
-            field: 'items',
-            message: `"${product.name}" is out of stock.`,
-          },
-        ]);
+      // Selected variants must exist on the product.
+      if (
+        Array.isArray(product.sizes) &&
+        product.sizes.length > 0 &&
+        selectedSize &&
+        !product.sizes.includes(selectedSize)
+      ) {
+        const message = `"${selectedSize}" is not an available size for "${product.name}".`;
+        return badRequest(res, message, [{ field: 'items', message }]);
+      }
+      if (
+        Array.isArray(product.colors) &&
+        product.colors.length > 0 &&
+        selectedColor &&
+        !product.colors.includes(selectedColor)
+      ) {
+        const message = `"${selectedColor}" is not an available colour for "${product.name}".`;
+        return badRequest(res, message, [{ field: 'items', message }]);
       }
 
-      // Insufficient stock for the requested quantity.
-      if (product.stock < quantity) {
-        return badRequest(
-          res,
-          `Insufficient stock for "${product.name}". Only ${product.stock} available.`,
-          [
-            {
-              field: 'items',
-              message: `Insufficient stock for "${product.name}". Only ${product.stock} available.`,
-            },
-          ],
-        );
+      const available = Number(product.stock) || 0;
+      const requested = totalsByProduct.get(productId) ?? quantity;
+
+      // Out of stock.
+      if (available <= 0) {
+        const message = `"${product.name}" is out of stock.`;
+        return badRequest(res, message, [{ field: 'items', message }]);
+      }
+
+      // Insufficient stock for the total requested across all variants.
+      if (available < requested) {
+        const message = `Insufficient stock for "${product.name}". Only ${available} available.`;
+        return badRequest(res, message, [{ field: 'items', message }]);
       }
 
       // Price is always read from the database, never trusted from the client.
-      const itemSubtotal = product.price * quantity;
-      subtotal += itemSubtotal;
+      const itemSubtotal = roundMoney(product.price * quantity);
+      subtotal = roundMoney(subtotal + itemSubtotal);
 
       validatedItems.push({
         product: product._id,
@@ -218,20 +186,27 @@ export const validateCheckout = async (req, res, next) => {
         selectedColor,
         image: getImageUrl(product.images?.[0]),
         subtotal: itemSubtotal,
-        stock: product.stock,
+        stock: available,
       });
     }
 
     const shippingFee = computeDeliveryCharge(subtotal);
-    const total = subtotal + shippingFee;
+    // Discounts/coupons are not configured yet, so the server-computed
+    // discount is always zero.
+    const discount = 0;
+    const total = roundMoney(Math.max(0, subtotal + shippingFee - discount));
 
     return res.status(200).json({
       success: true,
       items: validatedItems,
       subtotal,
       shippingFee,
+      shippingCost: shippingFee,
+      discount,
       total,
+      totalAmount: total,
       shippingAddress: cleanAddress,
+      customerDetails,
       freeShippingThreshold: FREE_SHIPPING_THRESHOLD_NPR,
       amountToFreeShipping:
         subtotal >= FREE_SHIPPING_THRESHOLD_NPR

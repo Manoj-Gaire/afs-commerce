@@ -52,9 +52,11 @@ export default function CheckoutPage() {
     name: user?.name ?? '',
     email: user?.email ?? '',
     phone: '',
+    altPhone: '',
     province: '',
     district: '',
     address: '',
+    landmark: '',
     city: '',
     country: 'Nepal',
     instructions: '',
@@ -127,6 +129,9 @@ export default function CheckoutPage() {
   const setField = (field) => (event) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }))
     setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev))
+    // Any edit after a successful server review invalidates the confirmation
+    // summary so the customer must review the updated order before placing it.
+    setCheckoutValidated(false)
   }
 
   const validate = () => {
@@ -141,6 +146,15 @@ export default function CheckoutPage() {
     const digits = form.phone.replace(/\D/g, '')
     if (!form.phone.trim()) next.phone = 'Phone number is required.'
     else if (digits.length < 7) next.phone = 'Please enter a valid phone number.'
+    else if (form.phone.trim().length > 30) next.phone = 'Phone number must be 30 characters or fewer.'
+
+    const altDigits = form.altPhone.replace(/\D/g, '')
+    if (form.altPhone.trim()) {
+      if (altDigits.length < 7) next.altPhone = 'Please enter a valid alternative phone number.'
+      else if (form.altPhone.trim().length > 30) {
+        next.altPhone = 'Alternative phone number must be 30 characters or fewer.'
+      }
+    }
 
     if (!form.province.trim()) next.province = 'Province is required.'
     else if (form.province.trim().length > 80) next.province = 'Province must be 80 characters or fewer.'
@@ -148,11 +162,15 @@ export default function CheckoutPage() {
     if (!form.district.trim()) next.district = 'District is required.'
     else if (form.district.trim().length > 80) next.district = 'District must be 80 characters or fewer.'
 
-    if (!form.address.trim()) next.address = 'Delivery address is required.'
+    if (!form.address.trim()) next.address = 'Full delivery address is required.'
     else if (form.address.trim().length > 250) next.address = 'Delivery address is too long.'
 
-    if (!form.city.trim()) next.city = 'City is required.'
-    else if (form.city.trim().length > 80) next.city = 'City must be 80 characters or fewer.'
+    if (form.landmark.trim().length > 250) {
+      next.landmark = 'Landmark must be 250 characters or fewer.'
+    }
+
+    if (!form.city.trim()) next.city = 'City / Municipality is required.'
+    else if (form.city.trim().length > 80) next.city = 'City / Municipality must be 80 characters or fewer.'
 
     if (!form.country.trim()) next.country = 'Country is required.'
     else if (form.country.trim().length > 80) next.country = 'Country must be 80 characters or fewer.'
@@ -167,10 +185,12 @@ export default function CheckoutPage() {
     name: form.name.trim(),
     email: form.email.trim(),
     phone: form.phone.trim(),
+    altPhone: form.altPhone.trim(),
     province: form.province.trim(),
     district: form.district.trim(),
     city: form.city.trim(),
     address: form.address.trim(),
+    landmark: form.landmark.trim(),
     country: form.country.trim(),
     instructions: form.instructions.trim(),
   })
@@ -371,32 +391,63 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="checkout-phone"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-              >
-                Phone number
-              </label>
-              <div className="relative">
-                <Phone
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  id="checkout-phone"
-                  type="tel"
-                  autoComplete="tel"
-                  inputMode="tel"
-                  placeholder="98XXXXXXXX"
-                  {...fieldProps('phone')}
-                />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="checkout-phone"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+                >
+                  Phone number
+                </label>
+                <div className="relative">
+                  <Phone
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="checkout-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    placeholder="98XXXXXXXX"
+                    {...fieldProps('phone')}
+                  />
+                </div>
+                {fieldErrors.phone ? (
+                  <p id="phone-error" className="mt-1.5 text-xs text-red-600">
+                    {fieldErrors.phone}
+                  </p>
+                ) : null}
               </div>
-              {fieldErrors.phone ? (
-                <p id="phone-error" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.phone}
-                </p>
-              ) : null}
+
+              <div>
+                <label
+                  htmlFor="checkout-alt-phone"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+                >
+                  Alternative phone{' '}
+                  <span className="font-normal normal-case tracking-normal text-muted">(optional)</span>
+                </label>
+                <div className="relative">
+                  <Phone
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="checkout-alt-phone"
+                    type="tel"
+                    autoComplete="tel-national"
+                    inputMode="tel"
+                    placeholder="Second contact number"
+                    {...fieldProps('altPhone')}
+                  />
+                </div>
+                {fieldErrors.altPhone ? (
+                  <p id="altPhone-error" className="mt-1.5 text-xs text-red-600">
+                    {fieldErrors.altPhone}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -460,7 +511,7 @@ export default function CheckoutPage() {
                 htmlFor="checkout-address"
                 className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
               >
-                Delivery address
+                Full delivery address
               </label>
               <div className="relative">
                 <MapPin
@@ -471,7 +522,7 @@ export default function CheckoutPage() {
                   id="checkout-address"
                   type="text"
                   autoComplete="street-address"
-                  placeholder="Street, area, landmark"
+                  placeholder="House / street / area, ward"
                   {...fieldProps('address')}
                 />
               </div>
@@ -488,7 +539,7 @@ export default function CheckoutPage() {
                   htmlFor="checkout-city"
                   className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
                 >
-                  City
+                  City / Municipality
                 </label>
                 <div className="relative">
                   <MapPin
@@ -540,6 +591,33 @@ export default function CheckoutPage() {
 
             <div>
               <label
+                htmlFor="checkout-landmark"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+              >
+                Landmark{' '}
+                <span className="font-normal normal-case tracking-normal text-muted">(optional)</span>
+              </label>
+              <div className="relative">
+                <MapPin
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  id="checkout-landmark"
+                  type="text"
+                  placeholder="Nearby temple, school, chowk or shop"
+                  {...fieldProps('landmark')}
+                />
+              </div>
+              {fieldErrors.landmark ? (
+                <p id="landmark-error" className="mt-1.5 text-xs text-red-600">
+                  {fieldErrors.landmark}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
                 htmlFor="checkout-instructions"
                 className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
               >
@@ -555,7 +633,7 @@ export default function CheckoutPage() {
                   id="checkout-instructions"
                   rows={3}
                   maxLength={500}
-                  placeholder="Landmark, preferred delivery time, gate code…"
+                  placeholder="Preferred delivery time, gate code, extra directions…"
                   {...fieldProps('instructions')}
                   className={cn(
                     fieldBase,
@@ -593,7 +671,7 @@ export default function CheckoutPage() {
               <span>
                 <span className="block font-semibold text-ink">Cash on Delivery (COD)</span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-ink/70">
-                  Please keep {formatPrice(total, 'NPR')} ready when your order arrives. Online
+                  Please keep {formatPrice(orderSummary?.total ?? total, 'NPR')} ready when your order arrives. Online
                   payment options will be added in a future update.
                 </span>
               </span>
@@ -643,9 +721,9 @@ export default function CheckoutPage() {
                 {submitting ? 'Placing order…' : 'Validating cart…'}
               </>
             ) : checkoutValidated ? (
-              <>Place Order — {formatPrice(total, 'NPR')}</>
+              <>Place Order — {formatPrice(orderSummary?.total ?? total, 'NPR')}</>
             ) : (
-              <>Review Order — {formatPrice(total, 'NPR')}</>
+              <>Review Order — {formatPrice(orderSummary?.total ?? total, 'NPR')}</>
             )}
           </Button>
         </form>
@@ -712,13 +790,32 @@ export default function CheckoutPage() {
                     {orderSummary.shippingFee === 0 ? 'Free' : formatPrice(orderSummary.shippingFee, 'NPR')}
                   </dd>
                 </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted">Discount</dt>
+                  <dd className="font-medium text-ink">
+                    {Number(orderSummary.discount) > 0
+                      ? `− ${formatPrice(orderSummary.discount, 'NPR')}`
+                      : '—'}
+                  </dd>
+                </div>
                 <div className="flex justify-between border-t border-line pt-3 text-base">
-                  <dt className="font-semibold text-ink">Total</dt>
+                  <dt className="font-semibold text-ink">Grand Total</dt>
                   <dd className="font-semibold text-ink">
                     {formatPrice(orderSummary.total, 'NPR')}
                   </dd>
                 </div>
               </dl>
+              {checkoutValidated ? (
+                <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs leading-relaxed text-emerald-800">
+                  Your cart and delivery details are verified. Click{' '}
+                  <span className="font-semibold">Place Order</span> to confirm your order.
+                </p>
+              ) : (
+                <p className="mt-4 rounded-lg border border-line bg-canvas px-3 py-2.5 text-xs leading-relaxed text-muted">
+                  Click <span className="font-semibold text-ink">Review Order</span> to verify stock
+                  and prices before placing your order.
+                </p>
+              )}
               {orderSummary.amountToFreeShipping > 0 ? (
                 <p className="mt-4 flex items-start gap-2 rounded-lg bg-bronze-soft px-3 py-2.5 text-xs leading-relaxed text-ink/80">
                   <TruckIcon className="mt-0.5 h-4 w-4 shrink-0 text-bronze-dark" aria-hidden="true" />

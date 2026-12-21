@@ -2,17 +2,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
-  Check,
+  ArrowRight,
   CheckCircle2,
   CreditCard,
+  Mail,
   MapPin,
   MessageSquare,
   Package,
   Phone,
+  RefreshCw,
   Receipt,
   Truck,
   User,
-  XCircle,
 } from 'lucide-react'
 import Container from '../components/ui/Container'
 import SectionHeading from '../components/ui/SectionHeading'
@@ -20,124 +21,135 @@ import Button from '../components/ui/Button'
 import ErrorMessage from '../components/ui/ErrorMessage'
 import LoadingSpinner from '../components/ui/LoadingSpinner'
 import SuccessMessage from '../components/ui/SuccessMessage'
+import OrderTimeline from '../components/order/OrderTimeline'
+import CancelOrderDialog from '../components/order/CancelOrderDialog'
+import { useToast } from '../components/ui/Toast'
 import { formatPrice } from '../lib/format'
 import { cn } from '../lib/cn'
 import {
-  ORDER_TIMELINE,
   PAYMENT_STATUS_STYLES,
   STATUS_STYLES,
+  canCancelOrder,
   formatOrderDateTime,
+  getStatusHistory,
+  orderDisplayId,
+  paymentMethodLabel,
   paymentStatusLabel,
-  shortOrderId,
   statusLabel,
+  updatedByLabel,
 } from '../lib/orders'
-import { getOrderById } from '../services/orderService'
-
-const TIMELINE_META = {
-  pending: { label: 'Pending', hint: 'Order received' },
-  confirmed: { label: 'Confirmed', hint: 'Order confirmed' },
-  processing: { label: 'Processing', hint: 'Preparing your items' },
-  shipped: { label: 'Shipped', hint: 'On the way' },
-  delivered: { label: 'Delivered', hint: 'Handed over' },
-}
-
-function OrderTimeline({ order }) {
-  const cancelled = order?.status === 'cancelled'
-  const activeIndex = ORDER_TIMELINE.indexOf(order?.status)
-
-  if (cancelled) {
-    return (
-      <div className="rounded-xl border border-red-200 bg-red-50/70 p-5">
-        <div className="flex items-start gap-3">
-          <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
-          <div>
-            <p className="font-semibold text-red-700">Order cancelled</p>
-            <p className="mt-1 text-sm leading-relaxed text-red-700/80">
-              This order was cancelled and will not be delivered. Any reserved stock has been
-              returned to the store.
-            </p>
-            {order.updatedAt ? (
-              <p className="mt-2 text-xs text-red-700/70">
-                Last updated {formatOrderDateTime(order.updatedAt)}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <ol className="grid gap-4 sm:grid-cols-5 sm:gap-2">
-      {ORDER_TIMELINE.map((step, index) => {
-        const done = index <= activeIndex
-        const current = index === activeIndex
-        const meta = TIMELINE_META[step]
-        return (
-          <li key={step} className="relative flex items-start gap-3 sm:flex-col sm:items-center sm:text-center">
-            {index < ORDER_TIMELINE.length - 1 ? (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'absolute left-[15px] top-8 hidden h-[2px] w-[calc(100%-30px)] sm:block',
-                  index < activeIndex ? 'bg-bronze' : 'bg-line',
-                )}
-              />
-            ) : null}
-            <span
-              className={cn(
-                'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors',
-                done
-                  ? 'border-bronze bg-bronze text-white'
-                  : 'border-line bg-paper text-muted',
-                current && 'ring-4 ring-bronze/15',
-              )}
-            >
-              {done ? <Check className="h-4 w-4" aria-hidden="true" /> : index + 1}
-            </span>
-            <span className={cn('sm:mt-2', done ? 'text-ink' : 'text-muted')}>
-              <span className="block text-sm font-semibold">{meta.label}</span>
-              <span className="block text-xs leading-relaxed text-muted">{meta.hint}</span>
-              {current ? (
-                <span className="mt-1 inline-block rounded-full bg-bronze-soft px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-bronze-dark">
-                  Current status
-                </span>
-              ) : null}
-            </span>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
+import { cancelOrder, getOrderById } from '../services/orderService'
 
 export default function OrderDetailsPage() {
   const { id } = useParams()
   const location = useLocation()
+  const { toast } = useToast()
   const placed = location.state?.orderPlaced
 
   const [order, setOrder] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const [actionNotice, setActionNotice] = useState('')
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState('')
 
-  const loadOrder = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await getOrderById(id)
-      if (!data) throw new Error('Order not found.')
-      setOrder(data)
-    } catch (loadError) {
-      setError(loadError?.message || 'Unable to load this order right now.')
-      setOrder(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [id])
+  const loadOrder = useCallback(
+    async ({ silent = false, background = false } = {}) => {
+      if (!background) {
+        if (silent) setRefreshing(true)
+        else setLoading(true)
+        setError('')
+      }
+      try {
+        const data = await getOrderById(id)
+        if (!data) throw new Error('Order not found.')
+        setOrder(data)
+      } catch (loadError) {
+        if (background) return
+        if (silent) {
+          toast({
+            type: 'error',
+            title: 'Could not refresh order',
+            message: loadError?.message || 'Please try again.',
+          })
+        } else {
+          setError(loadError?.message || 'Unable to load this order right now.')
+          setOrder(null)
+        }
+      } finally {
+        if (!background) {
+          if (silent) setRefreshing(false)
+          else setLoading(false)
+        }
+      }
+    },
+    [id, toast],
+  )
 
   useEffect(() => {
     loadOrder()
   }, [loadOrder])
+
+  // Poll quietly so status changes made by the admin (or directly in MongoDB)
+  // appear on the tracking timeline without a manual refresh.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') loadOrder({ background: true })
+    }
+    const timer = window.setInterval(refresh, 10000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [loadOrder])
+
+  // Support the "Track Order" links (/orders/:id#order-progress) by scrolling
+  // to the tracking timeline once the order has loaded.
+  useEffect(() => {
+    if (loading || !order || location.hash !== '#order-progress') return undefined
+    const timer = setTimeout(() => {
+      document
+        .getElementById('order-progress')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 100)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, location.hash])
+
+  const handleRefresh = async () => {
+    await loadOrder({ silent: true })
+  }
+
+  const handleCancel = async (reason) => {
+    if (!order) return
+    setCancelling(true)
+    setCancelError('')
+    try {
+      const updated = await cancelOrder(order._id, reason)
+      setOrder((prev) => ({
+        ...prev,
+        ...(updated ?? {}),
+        status: updated?.status ?? 'cancelled',
+        paymentStatus: updated?.paymentStatus ?? prev?.paymentStatus,
+      }))
+      setCancelOpen(false)
+      setActionNotice('Your order has been cancelled and its items have been returned to stock.')
+      toast({
+        type: 'success',
+        title: 'Order cancelled',
+        message: `Order ${orderDisplayId(order)} has been cancelled.`,
+      })
+    } catch (cancelFailure) {
+      setCancelError(cancelFailure?.message || 'Unable to cancel this order. Please try again.')
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -160,7 +172,7 @@ export default function OrderDetailsPage() {
           <ErrorMessage
             title="Order unavailable"
             message={error || 'This order could not be found.'}
-            onRetry={loadOrder}
+            onRetry={() => loadOrder()}
           />
         </div>
       </Container>
@@ -168,9 +180,26 @@ export default function OrderDetailsPage() {
   }
 
   const address = order.shippingAddress ?? {}
+  const customer = order.customerDetails ?? {}
   const items = order.items ?? []
+  const history = getStatusHistory(order)
   const itemCount = items.reduce((sum, item) => sum + (item.quantity ?? 0), 0)
   const paymentStatus = order.paymentStatus ?? 'pending'
+  const displayId = orderDisplayId(order)
+  const subtotal = Number(order.subtotal) || 0
+  const shippingFee = Number(order.shippingFee ?? order.shippingCost) || 0
+  const discount = Number(order.discount) || 0
+  const total = Number(order.total ?? order.totalAmount) || 0
+  const cancellable = canCancelOrder(order.status)
+
+  const customerName = customer.name || address.name || order.user?.name || '—'
+  const customerEmail = customer.email || address.email || order.user?.email || '—'
+  const customerPhone = customer.phone || address.phone || '—'
+  const altPhone = customer.altPhone || address.altPhone || ''
+  const fullAddress =
+    [address.address, address.landmark ? `Landmark: ${address.landmark}` : '']
+      .filter(Boolean)
+      .join(' · ') || '—'
 
   return (
     <Container className="py-12 sm:py-16">
@@ -181,42 +210,161 @@ export default function OrderDetailsPage() {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Orders
       </Link>
 
+      {placed ? (
+        <section className="mt-6 overflow-hidden rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-paper to-bronze-soft/50 p-6 sm:p-8">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm">
+                <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
+                  Order Placed
+                </p>
+                <h1 className="mt-1 font-display text-3xl text-ink">Thank you for your order!</h1>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink/70">
+                  Your order has been received and is currently{' '}
+                  <span className="font-semibold text-ink">{statusLabel(order.status)}</span>. Keep
+                  this page to track its progress as it is prepared and delivered.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button as="a" href="#order-progress" variant="secondary">
+                <Truck className="h-4 w-4" aria-hidden="true" /> Track Order
+              </Button>
+              <Button as={Link} to="/shop">
+                Continue Shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+          <dl className="mt-6 grid gap-4 border-t border-emerald-200/70 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Order ID</dt>
+              <dd className="mt-1 break-all font-mono text-xs font-semibold text-ink sm:text-sm">
+                {displayId}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Order Date</dt>
+              <dd className="mt-1 font-medium text-ink">{formatOrderDateTime(order.createdAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Total Amount</dt>
+              <dd className="mt-1 font-medium text-ink">{formatPrice(total, 'NPR')}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Payment Method</dt>
+              <dd className="mt-1 font-medium text-ink">{paymentMethodLabel(order.paymentMethod)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+                Current Order Status
+              </dt>
+              <dd className="mt-1">
+                <span
+                  className={cn(
+                    'inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider',
+                    STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
+                  )}
+                >
+                  {statusLabel(order.status)}
+                </span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      ) : null}
+
       <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <SectionHeading
           eyebrow="Order Details"
-          title={`Order #${shortOrderId(order._id)}`}
+          title={`Order ${displayId}`}
           description={`Placed ${formatOrderDateTime(order.createdAt)} · ${itemCount} ${
             itemCount === 1 ? 'item' : 'items'
           }`}
         />
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider',
-            STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
-          )}
-        >
-          {order.status === 'delivered' ? (
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-          ) : null}
-          {statusLabel(order.status)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider',
+              STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
+            )}
+          >
+            {order.status === 'delivered' ? (
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            ) : null}
+            {statusLabel(order.status)}
+          </span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-60"
+          >
+            <RefreshCw
+              className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')}
+              aria-hidden="true"
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
-      {placed ? (
-        <SuccessMessage
-          className="mt-8"
-          title="Order placed successfully"
-          message="Thank you for shopping with AFS Commerce. Keep this page for your order reference."
-        />
+      {actionNotice ? (
+        <SuccessMessage className="mt-6" title="Order updated" message={actionNotice} />
       ) : null}
 
-      <section className="mt-8 rounded-xl border border-line bg-paper p-6 sm:p-8">
-        <h2 className="flex items-center gap-2 font-display text-xl text-ink">
-          <Truck className="h-5 w-5 text-bronze" aria-hidden="true" /> Order Progress
-        </h2>
+      <section
+        id="order-progress"
+        className="mt-8 scroll-mt-28 rounded-xl border border-line bg-paper p-6 sm:p-8"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-xl text-ink">
+              <Truck className="h-5 w-5 text-bronze" aria-hidden="true" /> Order Tracking
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Follow your order from confirmation to delivery. Current status:{' '}
+              <span className="font-semibold text-ink">{statusLabel(order.status)}</span>.
+            </p>
+          </div>
+        </div>
         <div className="mt-6">
           <OrderTimeline order={order} />
         </div>
+
+        {history.length > 0 ? (
+          <div className="mt-6 border-t border-line pt-5">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+              Status History
+            </h3>
+            <ol className="mt-4 space-y-3">
+              {history.map((entry, index) => (
+                <li key={`${entry.status}-${index}`} className="flex items-start gap-3 text-sm">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full',
+                      entry.status === 'cancelled' ? 'bg-red-500' : 'bg-bronze',
+                    )}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <p className="font-medium text-ink">{statusLabel(entry.status)}</p>
+                      <p className="text-xs text-muted">{formatOrderDateTime(entry.updatedAt)}</p>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted">
+                      Updated by {updatedByLabel(entry.updatedBy)}
+                      {entry.note ? ` · ${entry.note}` : ''}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
         <p className="mt-5 border-t border-line pt-4 font-mono text-xs text-muted">
           Order ID: {order._id}
         </p>
@@ -226,15 +374,18 @@ export default function OrderDetailsPage() {
         <div className="space-y-8">
           <section className="rounded-xl border border-line bg-paper p-6 sm:p-8">
             <h2 className="flex items-center gap-2 font-display text-xl text-ink">
-              <Package className="h-5 w-5 text-bronze" aria-hidden="true" /> Items Purchased
+              <Package className="h-5 w-5 text-bronze" aria-hidden="true" /> Ordered Products
             </h2>
             <ul className="mt-5 divide-y divide-line">
               {items.map((item, index) => (
-                <li key={`${item.product}-${index}`} className="flex items-center gap-4 py-4 first:pt-0 last:pb-0">
+                <li
+                  key={`${item.product}-${index}`}
+                  className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
+                >
                   {item.image ? (
                     <img
                       src={item.image}
-                      alt=""
+                      alt={item.name}
                       className="h-16 w-14 shrink-0 rounded-lg object-cover"
                       loading="lazy"
                     />
@@ -250,8 +401,10 @@ export default function OrderDetailsPage() {
                     </p>
                     {item.selectedSize || item.selectedColor ? (
                       <p className="mt-1 text-[0.7rem] text-muted/80">
-                        {[item.selectedSize ? `Size: ${item.selectedSize}` : '',
-                          item.selectedColor ? `Colour: ${item.selectedColor}` : '']
+                        {[
+                          item.selectedSize ? `Size: ${item.selectedSize}` : '',
+                          item.selectedColor ? `Colour: ${item.selectedColor}` : '',
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
@@ -267,42 +420,77 @@ export default function OrderDetailsPage() {
 
           <section className="rounded-xl border border-line bg-paper p-6 sm:p-8">
             <h2 className="flex items-center gap-2 font-display text-xl text-ink">
-              <MapPin className="h-5 w-5 text-bronze" aria-hidden="true" /> Delivery Information
+              <User className="h-5 w-5 text-bronze" aria-hidden="true" /> Customer Information
             </h2>
             <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
               <div className="flex items-start gap-2.5">
                 <User className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                 <div>
-                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Customer</dt>
-                  <dd className="mt-0.5 font-medium text-ink">{address.name || '—'}</dd>
+                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Full name</dt>
+                  <dd className="mt-0.5 font-medium text-ink">{customerName}</dd>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Mail className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <div className="min-w-0">
+                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Email address</dt>
+                  <dd className="mt-0.5 break-all font-medium text-ink">{customerEmail}</dd>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
                 <Phone className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                 <div>
-                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Phone</dt>
-                  <dd className="mt-0.5 font-medium text-ink">{address.phone || '—'}</dd>
+                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Phone number</dt>
+                  <dd className="mt-0.5 font-medium text-ink">{customerPhone}</dd>
                 </div>
               </div>
-              {address.email ? (
+              {altPhone ? (
                 <div className="flex items-start gap-2.5">
-                  <Receipt className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                   <div>
-                    <dt className="text-xs uppercase tracking-[0.14em] text-muted">Email</dt>
-                    <dd className="mt-0.5 break-all font-medium text-ink">{address.email}</dd>
+                    <dt className="text-xs uppercase tracking-[0.14em] text-muted">
+                      Alternative phone
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-ink">{altPhone}</dd>
                   </div>
                 </div>
               ) : null}
-              <div className="flex items-start gap-2.5">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                <div>
-                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Address</dt>
-                  <dd className="mt-0.5 font-medium text-ink">
-                    {[address.address, address.city, address.country].filter(Boolean).join(', ') ||
-                      '—'}
-                  </dd>
-                </div>
+            </dl>
+          </section>
+
+          <section className="rounded-xl border border-line bg-paper p-6 sm:p-8">
+            <h2 className="flex items-center gap-2 font-display text-xl text-ink">
+              <MapPin className="h-5 w-5 text-bronze" aria-hidden="true" /> Shipping Information
+            </h2>
+            <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">Province</dt>
+                <dd className="mt-0.5 font-medium text-ink">{address.province || '—'}</dd>
               </div>
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">District</dt>
+                <dd className="mt-0.5 font-medium text-ink">{address.district || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">City / Municipality</dt>
+                <dd className="mt-0.5 font-medium text-ink">{address.city || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">Country</dt>
+                <dd className="mt-0.5 font-medium text-ink">{address.country || 'Nepal'}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">Full delivery address</dt>
+                <dd className="mt-0.5 font-medium leading-relaxed text-ink">
+                  {address.address || '—'}
+                </dd>
+              </div>
+              {address.landmark ? (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">Landmark</dt>
+                  <dd className="mt-0.5 font-medium text-ink">{address.landmark}</dd>
+                </div>
+              ) : null}
               {address.instructions ? (
                 <div className="flex items-start gap-2.5 sm:col-span-2">
                   <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
@@ -315,16 +503,21 @@ export default function OrderDetailsPage() {
                 </div>
               ) : null}
             </dl>
+            <p className="mt-4 rounded-lg bg-canvas px-3 py-2.5 text-xs leading-relaxed text-muted">
+              Deliver to: {[address.address, address.landmark, address.city, address.district, address.province, address.country]
+                .filter(Boolean)
+                .join(', ') || fullAddress}
+            </p>
           </section>
         </div>
 
         <aside className="h-fit space-y-6 lg:sticky lg:top-32">
           <section className="rounded-xl border border-line bg-paper p-6">
             <h2 className="flex items-center gap-2 font-display text-xl text-ink">
-              <CreditCard className="h-5 w-5 text-bronze" aria-hidden="true" /> Payment
+              <CreditCard className="h-5 w-5 text-bronze" aria-hidden="true" /> Payment Summary
             </h2>
             <div className="mt-4 rounded-lg bg-canvas px-4 py-3 text-sm">
-              <p className="font-semibold text-ink">Cash on Delivery (COD)</p>
+              <p className="font-semibold text-ink">{paymentMethodLabel(order.paymentMethod)}</p>
               <p className="mt-1 flex items-center gap-2 text-xs text-muted">
                 Payment status:
                 <span
@@ -341,21 +534,52 @@ export default function OrderDetailsPage() {
             <dl className="mt-5 space-y-3 border-t border-line pt-4 text-sm">
               <div className="flex justify-between">
                 <dt className="text-muted">Subtotal</dt>
-                <dd className="font-medium text-ink">{formatPrice(order.subtotal, 'NPR')}</dd>
+                <dd className="font-medium text-ink">{formatPrice(subtotal, 'NPR')}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-muted">Delivery</dt>
+                <dt className="text-muted">Shipping cost</dt>
                 <dd className="font-medium text-ink">
-                  {Number(order.shippingFee) === 0
-                    ? 'Free'
-                    : formatPrice(order.shippingFee, 'NPR')}
+                  {shippingFee === 0 ? 'Free' : formatPrice(shippingFee, 'NPR')}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted">Discount</dt>
+                <dd className="font-medium text-ink">
+                  {discount > 0 ? `− ${formatPrice(discount, 'NPR')}` : '—'}
                 </dd>
               </div>
               <div className="flex justify-between border-t border-line pt-3 text-base">
-                <dt className="font-semibold text-ink">Total</dt>
-                <dd className="font-semibold text-ink">{formatPrice(order.total, 'NPR')}</dd>
+                <dt className="font-semibold text-ink">Grand Total</dt>
+                <dd className="font-semibold text-ink">{formatPrice(total, 'NPR')}</dd>
               </div>
             </dl>
+
+            {cancellable ? (
+              <div className="mt-5 border-t border-line pt-5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCancelError('')
+                    setCancelOpen(true)
+                  }}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-full border border-red-200 bg-red-50 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-red-700 transition-colors hover:border-red-300 hover:bg-red-100"
+                >
+                  Cancel Order
+                </button>
+                <p className="mt-2 text-center text-[0.7rem] leading-relaxed text-muted">
+                  You can cancel this order while it is {statusLabel(order.status).toLowerCase()}.
+                </p>
+              </div>
+            ) : order.status === 'delivered' ? (
+              <p className="mt-5 flex items-center gap-2 border-t border-line pt-4 text-xs text-muted">
+                <Receipt className="h-4 w-4" aria-hidden="true" /> This order has been delivered and can
+                no longer be cancelled.
+              </p>
+            ) : order.status === 'cancelled' ? (
+              <p className="mt-5 border-t border-line pt-4 text-xs text-muted">
+                This order has been cancelled.
+              </p>
+            ) : null}
           </section>
 
           <Button as={Link} to="/orders" variant="secondary" fullWidth>
@@ -366,6 +590,17 @@ export default function OrderDetailsPage() {
           </Button>
         </aside>
       </div>
+
+      <CancelOrderDialog
+        key={cancelOpen ? order._id : 'closed'}
+        order={cancelOpen ? order : null}
+        busy={cancelling}
+        error={cancelError}
+        onClose={() => {
+          if (!cancelling) setCancelOpen(false)
+        }}
+        onConfirm={handleCancel}
+      />
     </Container>
   )
 }

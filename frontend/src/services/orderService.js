@@ -28,8 +28,9 @@ function toOrderError(error) {
 }
 
 /**
- * items: [{ productId, quantity }]
- * shippingAddress: { name, email, phone, address, city, instructions }
+ * items: [{ productId, quantity, selectedSize, selectedColor }]
+ * shippingAddress: { name, email, phone, altPhone, province, district, city,
+ *                    address, landmark, country, instructions }
  * requestId: client-generated idempotency key
  */
 export async function createOrder(payload) {
@@ -68,23 +69,70 @@ export async function getOrderById(id) {
   }
 }
 
-export async function getAllOrders(params = {}) {
+/** Cancel an eligible order belonging to the logged-in customer. */
+export async function cancelOrder(id, reason = '') {
   try {
-    const query = {}
-    if (params.status && params.status !== 'all') query.status = params.status
-    if (params.q && params.q.trim()) query.q = params.q.trim()
-    const { data } = await api.get('/admin/orders', { params: query })
-    return Array.isArray(data?.orders) ? data.orders : []
+    const payload = typeof reason === 'string' && reason.trim() ? { reason: reason.trim() } : {}
+    const { data } = await api.patch(`/orders/${encodeURIComponent(id)}/cancel`, payload)
+    return data?.order ?? null
   } catch (error) {
     throw toOrderError(error)
   }
 }
 
-export async function updateOrderStatus(id, status) {
+/**
+ * Admin order list with server-side search, status filter, sorting and
+ * pagination. Returns { orders, total, page, pages, limit, sort }.
+ */
+export async function getAllOrders(params = {}) {
   try {
-    const { data } = await api.put(
-      `/admin/orders/${encodeURIComponent(id)}/status`,
-      { status },
+    const query = {}
+    if (params.status && params.status !== 'all') query.status = params.status
+    if (params.q && params.q.trim()) query.q = params.q.trim()
+    if (params.sort) query.sort = params.sort
+    if (params.page) query.page = params.page
+    if (params.limit) query.limit = params.limit
+    const { data } = await api.get('/orders/admin/all', { params: query })
+    return {
+      orders: Array.isArray(data?.orders) ? data.orders : [],
+      total: Number(data?.total) || 0,
+      page: Number(data?.page) || 1,
+      pages: Number(data?.pages) || 1,
+      limit: Number(data?.limit) || 10,
+      sort: data?.sort ?? 'newest',
+    }
+  } catch (error) {
+    throw toOrderError(error)
+  }
+}
+
+/** Admin dashboard order counts + revenue per status. */
+export async function getOrderStats() {
+  try {
+    const { data } = await api.get('/orders/admin/stats')
+    return data?.stats ?? null
+  } catch (error) {
+    throw toOrderError(error)
+  }
+}
+
+/** Complete order details for the admin order detail modal. */
+export async function getAdminOrderById(id) {
+  try {
+    const { data } = await api.get(`/orders/admin/${encodeURIComponent(id)}`)
+    return data?.order ?? null
+  } catch (error) {
+    throw toOrderError(error)
+  }
+}
+
+export async function updateOrderStatus(id, status, note = '') {
+  try {
+    const payload = { status }
+    if (typeof note === 'string' && note.trim()) payload.note = note.trim()
+    const { data } = await api.patch(
+      `/orders/admin/${encodeURIComponent(id)}/status`,
+      payload,
     )
     return data?.order ?? null
   } catch (error) {
