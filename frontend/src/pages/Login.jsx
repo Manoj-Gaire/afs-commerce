@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  LogOut,
+  Mail,
+  ShieldCheck,
+  User,
+} from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { cn } from '../lib/cn'
 import { emailPattern, fieldBase, fieldError, fieldIdle } from '../lib/formStyles'
@@ -28,8 +38,19 @@ function resolveRedirect(from, user) {
   return destination
 }
 
+function initials(name = '') {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'A'
+  )
+}
+
 export default function Login() {
-  const { user, isAuthenticated, loading, login, authError } = useAuth()
+  const { user, isAuthenticated, loading, login, logout, authError } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const redirectTo = resolveRedirect(location.state?.from, user)
@@ -51,6 +72,7 @@ export default function Login() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
 
   useEffect(() => {
     if (location.state?.registered) {
@@ -62,14 +84,88 @@ export default function Login() {
 
   if (loading) {
     return (
-      <div className="flex min-h-64 items-center justify-center rounded-2xl border border-line bg-paper p-8 shadow-sm">
+      <div className="flex min-h-64 items-center justify-center rounded-3xl border border-line bg-paper p-8 shadow-card">
         <LoadingSpinner showLabel label="Checking your session…" />
       </div>
     )
   }
 
+  // Already signed in: show a clear account state instead of silently
+  // redirecting, so /login behaves consistently across browsers and devices.
   if (isAuthenticated) {
-    return <Navigate to={redirectTo} replace />
+    const handleSignOut = async () => {
+      setSigningOut(true)
+      try {
+        await logout()
+        navigate('/login', { replace: true, state: null })
+      } finally {
+        setSigningOut(false)
+      }
+    }
+
+    return (
+      <div className="animate-fade-up rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-9">
+        <span className="eyebrow">Account</span>
+        <h1 className="mt-3 font-display text-[2.1rem] leading-[1.08] tracking-[-0.02em] text-ink">
+          You&rsquo;re already signed in
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-muted">
+          Your session is active in this browser, so the sign-in form is not needed right now.
+        </p>
+
+        <div className="mt-6 rounded-2xl border border-line bg-cream/70 p-4">
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-semibold text-cream">
+              {initials(user?.name)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-ink">{user?.name || 'AFS customer'}</p>
+              <p className="truncate text-xs text-muted">{user?.email}</p>
+            </div>
+            {isAdminUser(user) ? (
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full bg-bronze-soft px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.14em] text-bronze-dark">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                Admin
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-col gap-3">
+          <Button as={Link} to={redirectTo} size="lg" fullWidth>
+            {isAdminUser(user) ? 'Open Admin Dashboard' : 'Continue Shopping'}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          {isAdminUser(user) ? (
+            <Button as={Link} to="/" variant="secondary" size="lg" fullWidth>
+              <User className="h-4 w-4" aria-hidden="true" />
+              Go to Storefront
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            fullWidth
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+          >
+            {signingOut ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+            )}
+            {signingOut ? 'Signing out…' : 'Sign out to use another account'}
+          </Button>
+        </div>
+
+        <p className="mt-6 text-center text-xs leading-relaxed text-muted">
+          Not {user?.name?.split(' ')[0] || 'you'}? Sign out first, then sign in with a different
+          account.
+        </p>
+      </div>
+    )
   }
 
   const validate = () => {
@@ -111,13 +207,13 @@ export default function Login() {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-paper p-6 shadow-sm sm:p-8">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-bronze">
-          Account
-        </p>
-        <h1 className="mt-2 font-display text-3xl tracking-tight text-ink">Welcome back</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
+    <div className="animate-fade-up rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-9">
+      <div className="mb-7">
+        <span className="eyebrow">Account</span>
+        <h1 className="mt-3 font-display text-[2.1rem] leading-[1.08] tracking-[-0.02em] text-ink">
+          Welcome back
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-muted">
           Sign in to your AFS Commerce account to continue shopping.
         </p>
       </div>
@@ -142,7 +238,7 @@ export default function Login() {
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+            className="mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60"
           >
             Email address
           </label>
@@ -178,7 +274,7 @@ export default function Login() {
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+            className="mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60"
           >
             Password
           </label>
@@ -208,7 +304,7 @@ export default function Login() {
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
-              className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+              className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -240,16 +336,19 @@ export default function Login() {
               Signing in…
             </>
           ) : (
-            'Sign in'
+            <>
+              Sign in
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </>
           )}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-7 border-t border-line pt-5 text-center text-sm text-muted">
         New to AFS Commerce?{' '}
         <Link
           to="/register"
-          className="font-medium text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
+          className="font-semibold text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
         >
           Create an account
         </Link>

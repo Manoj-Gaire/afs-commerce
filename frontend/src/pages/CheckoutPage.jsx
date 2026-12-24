@@ -2,13 +2,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import {
+  CheckCircle2,
   Globe,
   Loader2,
   Mail,
   MapPin,
   MessageSquare,
   Phone,
+  ShieldCheck,
   ShoppingBag,
+  Truck,
   User,
 } from 'lucide-react'
 import Container from '../components/ui/Container'
@@ -18,11 +21,7 @@ import ErrorMessage from '../components/ui/ErrorMessage'
 import { formatPrice } from '../lib/format'
 import { cn } from '../lib/cn'
 import { fieldBase, fieldError, fieldIdle } from '../lib/formStyles'
-import {
-  FREE_SHIPPING_THRESHOLD,
-  SHIPPING_FEE,
-  computeDeliveryCharge,
-} from '../lib/shipping'
+import { FREE_SHIPPING_THRESHOLD, computeDeliveryCharge } from '../lib/shipping'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../components/ui/Toast'
@@ -30,6 +29,12 @@ import LoadingSpinner from '../components/ui/LoadingSpinner'
 import { createOrder, validateCheckout } from '../services/orderService'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const labelClass =
+  'mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60'
+
+const iconClass =
+  'pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted'
 
 function createRequestId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -298,576 +303,547 @@ export default function CheckoutPage() {
   })
 
   return (
-    <Container className="py-12 sm:py-16">
-      <SectionHeading
-        eyebrow="Checkout"
-        title="Place Your Order"
-        description="Cash on delivery — pay only when your order arrives."
-      />
+    <div className="bg-canvas">
+      <Container className="py-10 sm:py-14 lg:py-16">
+        <SectionHeading
+          eyebrow="Checkout"
+          title="Place Your Order"
+          description="Cash on delivery — pay only when your order arrives."
+        />
 
-      {formError ? (
-        <div className="mt-8">
-          <ErrorMessage title="Order could not be placed" message={formError} />
-        </div>
-      ) : null}
+        {/* Checkout progress */}
+        <ol className="mt-8 flex flex-wrap items-center gap-3 text-[0.68rem] font-semibold uppercase tracking-[0.14em]">
+          <li
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full border px-4 py-2 transition-colors',
+              !checkoutValidated
+                ? 'border-ink bg-ink text-cream'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-800',
+            )}
+            aria-current={!checkoutValidated ? 'step' : undefined}
+          >
+            {checkoutValidated ? (
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <span aria-hidden="true">1</span>
+            )}
+            Delivery details
+          </li>
+          <li aria-hidden="true" className="h-px w-6 bg-line-strong" />
+          <li
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full border px-4 py-2 transition-colors',
+              checkoutValidated
+                ? 'border-ink bg-ink text-cream'
+                : 'border-line bg-paper text-muted',
+            )}
+            aria-current={checkoutValidated ? 'step' : undefined}
+          >
+            <span aria-hidden="true">2</span>
+            Review &amp; place order
+          </li>
+        </ol>
 
-      {summaryError && !orderSummary ? (
-        <div className="mt-8">
-          <div className="flex flex-col items-start gap-3">
-            <ErrorMessage
-              title="Cart validation problem"
-              message={summaryError}
-            />
-            <Button type="button" variant="secondary" onClick={fetchSummary}>
-              Retry validation
-            </Button>
+        {formError ? (
+          <div className="mt-8">
+            <ErrorMessage title="Order could not be placed" message={formError} />
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_360px]">
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="rounded-xl border border-line bg-paper p-6 sm:p-8"
-        >
-          <h2 className="font-display text-xl text-ink">Delivery Details</h2>
-
-          <div className="mt-6 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="checkout-name"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  Full name
-                </label>
-                <div className="relative">
-                  <User
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="checkout-name"
-                    type="text"
-                    autoComplete="name"
-                    placeholder="Your full name"
-                    {...fieldProps('name')}
-                  />
-                </div>
-                {fieldErrors.name ? (
-                  <p id="name-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.name}
-                  </p>
-                ) : null}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="checkout-email"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  Email address
-                </label>
-                <div className="relative">
-                  <Mail
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="checkout-email"
-                    type="email"
-                    autoComplete="email"
-                    inputMode="email"
-                    placeholder="you@example.com"
-                    {...fieldProps('email')}
-                  />
-                </div>
-                {fieldErrors.email ? (
-                  <p id="email-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.email}
-                  </p>
-                ) : null}
-              </div>
+        {summaryError && !orderSummary ? (
+          <div className="mt-8">
+            <div className="flex flex-col items-start gap-3">
+              <ErrorMessage
+                title="Cart validation problem"
+                message={summaryError}
+              />
+              <Button type="button" variant="secondary" onClick={fetchSummary}>
+                Retry validation
+              </Button>
             </div>
+          </div>
+        ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_380px]">
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="rounded-[1.75rem] border border-line bg-paper p-6 shadow-card sm:p-8"
+          >
+            <div className="flex items-center gap-3 border-b border-line pb-5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-bronze/20 bg-bronze-soft/70 text-bronze-dark">
+                <MapPin className="h-5 w-5" aria-hidden="true" />
+              </span>
               <div>
-                <label
-                  htmlFor="checkout-phone"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  Phone number
-                </label>
-                <div className="relative">
-                  <Phone
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="checkout-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    inputMode="tel"
-                    placeholder="98XXXXXXXX"
-                    {...fieldProps('phone')}
-                  />
-                </div>
-                {fieldErrors.phone ? (
-                  <p id="phone-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.phone}
-                  </p>
-                ) : null}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="checkout-alt-phone"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  Alternative phone{' '}
-                  <span className="font-normal normal-case tracking-normal text-muted">(optional)</span>
-                </label>
-                <div className="relative">
-                  <Phone
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="checkout-alt-phone"
-                    type="tel"
-                    autoComplete="tel-national"
-                    inputMode="tel"
-                    placeholder="Second contact number"
-                    {...fieldProps('altPhone')}
-                  />
-                </div>
-                {fieldErrors.altPhone ? (
-                  <p id="altPhone-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.altPhone}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="checkout-province"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  Province
-                </label>
-                <div className="relative">
-                  <MapPin
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="checkout-province"
-                    type="text"
-                    autoComplete="address-level1"
-                    placeholder="Bagmati"
-                    {...fieldProps('province')}
-                  />
-                </div>
-                {fieldErrors.province ? (
-                  <p id="province-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.province}
-                  </p>
-                ) : null}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="checkout-district"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  District
-                </label>
-                <div className="relative">
-                  <MapPin
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="checkout-district"
-                    type="text"
-                    autoComplete="address-level1"
-                    placeholder="Kathmandu"
-                    {...fieldProps('district')}
-                  />
-                </div>
-                {fieldErrors.district ? (
-                  <p id="district-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.district}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="checkout-address"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-              >
-                Full delivery address
-              </label>
-              <div className="relative">
-                <MapPin
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  id="checkout-address"
-                  type="text"
-                  autoComplete="street-address"
-                  placeholder="House / street / area, ward"
-                  {...fieldProps('address')}
-                />
-              </div>
-              {fieldErrors.address ? (
-                <p id="address-error" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.address}
+                <h2 className="font-display text-2xl tracking-tight text-ink">Delivery Details</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Where should we deliver your order?
                 </p>
-              ) : null}
+              </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="mt-6 space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="checkout-name" className={labelClass}>
+                    Full name
+                  </label>
+                  <div className="relative">
+                    <User className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-name"
+                      type="text"
+                      autoComplete="name"
+                      placeholder="Your full name"
+                      {...fieldProps('name')}
+                    />
+                  </div>
+                  {fieldErrors.name ? (
+                    <p id="name-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.name}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-email" className={labelClass}>
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-email"
+                      type="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder="you@example.com"
+                      {...fieldProps('email')}
+                    />
+                  </div>
+                  {fieldErrors.email ? (
+                    <p id="email-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.email}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="checkout-phone" className={labelClass}>
+                    Phone number
+                  </label>
+                  <div className="relative">
+                    <Phone className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      inputMode="tel"
+                      placeholder="98XXXXXXXX"
+                      {...fieldProps('phone')}
+                    />
+                  </div>
+                  {fieldErrors.phone ? (
+                    <p id="phone-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.phone}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-alt-phone" className={labelClass}>
+                    Alternative phone{' '}
+                    <span className="font-normal normal-case tracking-normal text-muted">
+                      (optional)
+                    </span>
+                  </label>
+                  <div className="relative">
+                    <Phone className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-alt-phone"
+                      type="tel"
+                      autoComplete="tel-national"
+                      inputMode="tel"
+                      placeholder="Second contact number"
+                      {...fieldProps('altPhone')}
+                    />
+                  </div>
+                  {fieldErrors.altPhone ? (
+                    <p id="altPhone-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.altPhone}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="checkout-province" className={labelClass}>
+                    Province
+                  </label>
+                  <div className="relative">
+                    <MapPin className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-province"
+                      type="text"
+                      autoComplete="address-level1"
+                      placeholder="Bagmati"
+                      {...fieldProps('province')}
+                    />
+                  </div>
+                  {fieldErrors.province ? (
+                    <p id="province-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.province}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-district" className={labelClass}>
+                    District
+                  </label>
+                  <div className="relative">
+                    <MapPin className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-district"
+                      type="text"
+                      autoComplete="address-level1"
+                      placeholder="Kathmandu"
+                      {...fieldProps('district')}
+                    />
+                  </div>
+                  {fieldErrors.district ? (
+                    <p id="district-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.district}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
               <div>
-                <label
-                  htmlFor="checkout-city"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  City / Municipality
+                <label htmlFor="checkout-address" className={labelClass}>
+                  Full delivery address
                 </label>
                 <div className="relative">
-                  <MapPin
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                    aria-hidden="true"
-                  />
+                  <MapPin className={iconClass} aria-hidden="true" />
                   <input
-                    id="checkout-city"
+                    id="checkout-address"
                     type="text"
-                    autoComplete="address-level2"
-                    placeholder="Kathmandu"
-                    {...fieldProps('city')}
+                    autoComplete="street-address"
+                    placeholder="House / street / area, ward"
+                    {...fieldProps('address')}
                   />
                 </div>
-                {fieldErrors.city ? (
-                  <p id="city-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.city}
+                {fieldErrors.address ? (
+                  <p id="address-error" className="mt-1.5 text-xs text-red-600">
+                    {fieldErrors.address}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="checkout-city" className={labelClass}>
+                    City / Municipality
+                  </label>
+                  <div className="relative">
+                    <MapPin className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-city"
+                      type="text"
+                      autoComplete="address-level2"
+                      placeholder="Kathmandu"
+                      {...fieldProps('city')}
+                    />
+                  </div>
+                  {fieldErrors.city ? (
+                    <p id="city-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.city}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-country" className={labelClass}>
+                    Country
+                  </label>
+                  <div className="relative">
+                    <Globe className={iconClass} aria-hidden="true" />
+                    <input
+                      id="checkout-country"
+                      type="text"
+                      autoComplete="country-name"
+                      placeholder="Nepal"
+                      {...fieldProps('country')}
+                    />
+                  </div>
+                  {fieldErrors.country ? (
+                    <p id="country-error" className="mt-1.5 text-xs text-red-600">
+                      {fieldErrors.country}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="checkout-landmark" className={labelClass}>
+                  Landmark{' '}
+                  <span className="font-normal normal-case tracking-normal text-muted">
+                    (optional)
+                  </span>
+                </label>
+                <div className="relative">
+                  <MapPin className={iconClass} aria-hidden="true" />
+                  <input
+                    id="checkout-landmark"
+                    type="text"
+                    placeholder="Nearby temple, school, chowk or shop"
+                    {...fieldProps('landmark')}
+                  />
+                </div>
+                {fieldErrors.landmark ? (
+                  <p id="landmark-error" className="mt-1.5 text-xs text-red-600">
+                    {fieldErrors.landmark}
                   </p>
                 ) : null}
               </div>
 
               <div>
-                <label
-                  htmlFor="checkout-country"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-                >
-                  Country
+                <label htmlFor="checkout-instructions" className={labelClass}>
+                  Additional delivery instructions{' '}
+                  <span className="font-normal normal-case tracking-normal text-muted">
+                    (optional)
+                  </span>
                 </label>
                 <div className="relative">
-                  <Globe
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  <MessageSquare
+                    className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-muted"
                     aria-hidden="true"
                   />
-                  <input
-                    id="checkout-country"
-                    type="text"
-                    autoComplete="country-name"
-                    placeholder="Nepal"
-                    {...fieldProps('country')}
+                  <textarea
+                    id="checkout-instructions"
+                    rows={3}
+                    maxLength={500}
+                    placeholder="Preferred delivery time, gate code, extra directions…"
+                    {...fieldProps('instructions')}
+                    className={cn(
+                      fieldBase,
+                      'h-auto resize-y py-3 pl-10 pr-3',
+                      fieldErrors.instructions ? fieldError : fieldIdle,
+                    )}
                   />
                 </div>
-                {fieldErrors.country ? (
-                  <p id="country-error" className="mt-1.5 text-xs text-red-600">
-                    {fieldErrors.country}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="checkout-landmark"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-              >
-                Landmark{' '}
-                <span className="font-normal normal-case tracking-normal text-muted">(optional)</span>
-              </label>
-              <div className="relative">
-                <MapPin
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  id="checkout-landmark"
-                  type="text"
-                  placeholder="Nearby temple, school, chowk or shop"
-                  {...fieldProps('landmark')}
-                />
-              </div>
-              {fieldErrors.landmark ? (
-                <p id="landmark-error" className="mt-1.5 text-xs text-red-600">
-                  {fieldErrors.landmark}
-                </p>
-              ) : null}
-            </div>
-
-            <div>
-              <label
-                htmlFor="checkout-instructions"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-              >
-                Additional delivery instructions{' '}
-                <span className="font-normal normal-case tracking-normal text-muted">(optional)</span>
-              </label>
-              <div className="relative">
-                <MessageSquare
-                  className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-muted"
-                  aria-hidden="true"
-                />
-                <textarea
-                  id="checkout-instructions"
-                  rows={3}
-                  maxLength={500}
-                  placeholder="Preferred delivery time, gate code, extra directions…"
-                  {...fieldProps('instructions')}
-                  className={cn(
-                    fieldBase,
-                    'resize-y pl-10 pr-3',
-                    fieldErrors.instructions ? fieldError : fieldIdle,
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  {fieldErrors.instructions ? (
+                    <p id="instructions-error" className="text-xs text-red-600">
+                      {fieldErrors.instructions}
+                    </p>
+                  ) : (
+                    <span />
                   )}
-                />
+                  <span className="text-xs text-muted">{form.instructions.length}/500</span>
+                </div>
               </div>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                {fieldErrors.instructions ? (
-                  <p id="instructions-error" className="text-xs text-red-600">
-                    {fieldErrors.instructions}
+            </div>
+
+            <div className="mt-8 border-t border-line pt-6">
+              <p className={labelClass}>Payment method</p>
+              <label className="flex cursor-default items-start gap-3 rounded-2xl border border-bronze/30 bg-bronze-soft/35 px-4 py-3.5 text-sm">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="cod"
+                  checked
+                  readOnly
+                  className="mt-0.5 h-4 w-4 accent-bronze"
+                />
+                <span>
+                  <span className="block font-semibold text-ink">Cash on Delivery (COD)</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ink/70">
+                    Please keep {formatPrice(orderSummary?.total ?? total, 'NPR')} ready when your
+                    order arrives. Online payment options will be added in a future update.
+                  </span>
+                </span>
+              </label>
+              <div className="mt-4 rounded-2xl border border-dashed border-line-strong bg-cream/50 p-4">
+                <p className="mb-3 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted">
+                  Coming soon
+                </p>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled
+                    className="flex cursor-not-allowed flex-col items-center gap-1.5 rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-xs text-ink/45 transition-colors hover:border-line-strong"
+                    title="eSewa coming soon"
+                  >
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-canvas text-[0.65rem] font-bold text-muted">
+                      E
+                    </span>
+                    <span>eSewa</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled
+                    className="flex cursor-not-allowed flex-col items-center gap-1.5 rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-xs text-ink/45 transition-colors hover:border-line-strong"
+                    title="Khalti coming soon"
+                  >
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-canvas text-[0.65rem] font-bold text-muted">
+                      K
+                    </span>
+                    <span>Khalti</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              size="lg"
+              fullWidth
+              disabled={submitting || summaryLoading || !orderSummary}
+              className="mt-7"
+              aria-busy={submitting || summaryLoading}
+            >
+              {submitting || summaryLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  {submitting ? 'Placing order…' : 'Validating cart…'}
+                </>
+              ) : checkoutValidated ? (
+                <>Place Order — {formatPrice(orderSummary?.total ?? total, 'NPR')}</>
+              ) : (
+                <>Review Order — {formatPrice(orderSummary?.total ?? total, 'NPR')}</>
+              )}
+            </Button>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[0.68rem] text-muted">
+              <ShieldCheck className="h-3.5 w-3.5 text-bronze-dark" aria-hidden="true" />
+              Your cart is validated on the server before the order is placed.
+            </p>
+          </form>
+
+          <aside className="h-fit rounded-[1.75rem] border border-line bg-paper p-6 shadow-card lg:sticky lg:top-28">
+            <h2 className="flex items-center gap-2.5 font-display text-2xl tracking-tight text-ink">
+              <ShoppingBag className="h-5 w-5 text-bronze-dark" aria-hidden="true" />
+              Order Summary
+            </h2>
+
+            {summaryLoading ? (
+              <div className="mt-6 flex items-center justify-center py-10 text-muted">
+                <LoadingSpinner size="sm" label="Validating cart…" />
+              </div>
+            ) : orderSummary ? (
+              <>
+                <ul className="mt-5 space-y-4">
+                  {orderSummary.items.map((item) => (
+                    <li
+                      key={`${item.productId}|${item.selectedSize ?? ''}|${item.selectedColor ?? ''}`}
+                      className="flex items-center gap-3"
+                    >
+                      {item.image ? (
+                        <img
+                          src={item.image}
+                          alt=""
+                          className="h-14 w-12 shrink-0 rounded-xl border border-line object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span className="flex h-14 w-12 shrink-0 items-center justify-center rounded-xl bg-canvas text-[0.58rem] text-muted">
+                          No image
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-ink">{item.name}</p>
+                        {(item.selectedSize || item.selectedColor) && (
+                          <p className="mt-0.5 text-[0.62rem] uppercase tracking-[0.1em] text-muted">
+                            {item.selectedSize ? `Size: ${item.selectedSize}` : null}
+                            {item.selectedSize && item.selectedColor ? ' · ' : null}
+                            {item.selectedColor ? `Colour: ${item.selectedColor}` : null}
+                          </p>
+                        )}
+                        <p className="mt-0.5 text-xs text-muted">
+                          Qty {item.quantity} × {formatPrice(item.price, 'NPR')}
+                        </p>
+                      </div>
+                      <p className="text-sm font-semibold text-ink">
+                        {formatPrice(item.subtotal, 'NPR')}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                <dl className="mt-5 space-y-3 border-t border-line pt-4 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Subtotal</dt>
+                    <dd className="font-medium text-ink">
+                      {formatPrice(orderSummary.subtotal, 'NPR')}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Delivery</dt>
+                    <dd className="font-medium text-ink">
+                      {orderSummary.shippingFee === 0
+                        ? 'Free'
+                        : formatPrice(orderSummary.shippingFee, 'NPR')}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Discount</dt>
+                    <dd className="font-medium text-ink">
+                      {Number(orderSummary.discount) > 0
+                        ? `− ${formatPrice(orderSummary.discount, 'NPR')}`
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between border-t border-line pt-4">
+                    <dt className="font-display text-lg font-semibold text-ink">Grand Total</dt>
+                    <dd className="font-display text-xl font-semibold text-ink">
+                      {formatPrice(orderSummary.total, 'NPR')}
+                    </dd>
+                  </div>
+                </dl>
+                {checkoutValidated ? (
+                  <p className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-3 text-xs leading-relaxed text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Your cart and delivery details are verified. Click{' '}
+                      <span className="font-semibold">Place Order</span> to confirm your order.
+                    </span>
                   </p>
                 ) : (
-                  <span />
+                  <p className="mt-4 rounded-xl border border-line bg-cream/60 px-3.5 py-3 text-xs leading-relaxed text-muted">
+                    Click <span className="font-semibold text-ink">Review Order</span> to verify
+                    stock and prices before placing your order.
+                  </p>
                 )}
-                <span className="text-xs text-muted">{form.instructions.length}/500</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-              Payment method
-            </p>
-            <label className="flex cursor-default items-start gap-3 rounded-lg border border-line bg-canvas px-4 py-3 text-sm">
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="cod"
-                checked
-                readOnly
-                className="mt-0.5 h-4 w-4 accent-bronze"
-              />
-              <span>
-                <span className="block font-semibold text-ink">Cash on Delivery (COD)</span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-ink/70">
-                  Please keep {formatPrice(orderSummary?.total ?? total, 'NPR')} ready when your order arrives. Online
-                  payment options will be added in a future update.
-                </span>
-              </span>
-            </label>
-            <div className="mt-4 rounded-xl border border-line-strong bg-paper/50 p-3">
-              <p className="mb-2 font-semibold text-ink/70 uppercase tracking-wider text-xs">
-                Coming soon
-              </p>
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  disabled
-                  className="flex flex-col items-center gap-1.5 rounded-xl border border-line-strong bg-canvas px-3 py-2 text-xs text-ink/50 cursor-not-allowed hover:border-line-strong transition-colors"
-                  title="eSewa coming soon"
+                {orderSummary.amountToFreeShipping > 0 ? (
+                  <p className="mt-4 flex items-start gap-2 rounded-xl bg-bronze-soft/70 px-3.5 py-3 text-xs leading-relaxed text-ink/80">
+                    <Truck className="mt-0.5 h-4 w-4 shrink-0 text-bronze-dark" aria-hidden="true" />
+                    Add {formatPrice(orderSummary.amountToFreeShipping, 'NPR')} more to get free
+                    delivery.
+                  </p>
+                ) : (
+                  <p className="mt-4 flex items-start gap-2 rounded-xl bg-emerald-50/70 px-3.5 py-3 text-xs leading-relaxed text-emerald-800">
+                    <Truck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    Your order qualifies for free delivery.
+                  </p>
+                )}
+                <p className="mt-4 text-xs leading-relaxed text-muted">
+                  Orders over {formatPrice(FREE_SHIPPING_THRESHOLD, 'NPR')} get free delivery.
+                  Delivery in 2–4 business days within the Kathmandu Valley.
+                </p>
+                <Link
+                  to="/cart"
+                  className="mt-3 inline-block text-sm font-semibold text-bronze-dark underline-offset-4 hover:underline"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-paper text-muted">
-                    <span className="text-[0.65rem] font-bold">E</span>
-                  </div>
-                  <span>eSewa</span>
-                </button>
-                <button
-                  type="button"
-                  disabled
-                  className="flex flex-col items-center gap-1.5 rounded-xl border border-line-strong bg-canvas px-3 py-2 text-xs text-ink/50 cursor-not-allowed hover:border-line-strong transition-colors"
-                  title="Khalti coming soon"
-                >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-paper text-muted">
-                    <span className="text-[0.65rem] font-bold">K</span>
-                  </div>
-                  <span>Khalti</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <Button
-            type="submit"
-            size="lg"
-            fullWidth
-            disabled={submitting || summaryLoading || !orderSummary}
-            className="mt-6"
-            aria-busy={submitting || summaryLoading}
-          >
-            {submitting || summaryLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                {submitting ? 'Placing order…' : 'Validating cart…'}
+                  Edit cart
+                </Link>
               </>
-            ) : checkoutValidated ? (
-              <>Place Order — {formatPrice(orderSummary?.total ?? total, 'NPR')}</>
             ) : (
-              <>Review Order — {formatPrice(orderSummary?.total ?? total, 'NPR')}</>
+              <div className="mt-5 text-sm text-muted">Loading order summary…</div>
             )}
-          </Button>
-        </form>
-
-        <aside className="h-fit rounded-xl border border-line bg-paper p-6 lg:sticky lg:top-32">
-          <h2 className="flex items-center gap-2 font-display text-xl text-ink">
-            <ShoppingBag className="h-5 w-5 text-bronze" aria-hidden="true" />
-            Order Summary
-          </h2>
-
-          {summaryLoading ? (
-            <div className="mt-5 flex items-center justify-center py-8 text-muted">
-              <LoadingSpinner size="sm" label="Validating cart…" />
-            </div>
-          ) : orderSummary ? (
-            <>
-              <ul className="mt-5 space-y-4">
-                {orderSummary.items.map((item) => (
-                  <li
-                    key={`${item.productId}|${item.selectedSize ?? ''}|${item.selectedColor ?? ''}`}
-                    className="flex items-center gap-3"
-                  >
-                    {item.image ? (
-                      <img
-                        src={item.image}
-                        alt=""
-                        className="h-12 w-10 rounded-md object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="flex h-12 w-10 items-center justify-center rounded-md bg-canvas text-[0.6rem] text-muted">
-                        No image
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink">{item.name}</p>
-                      {(item.selectedSize || item.selectedColor) && (
-                        <p className="text-[0.62rem] text-muted uppercase tracking-wide">
-                          {item.selectedSize ? `Size: ${item.selectedSize}` : null}
-                          {item.selectedSize && item.selectedColor ? ' · ' : null}
-                          {item.selectedColor ? `Colour: ${item.selectedColor}` : null}
-                        </p>
-                      )}
-                      <p className="text-xs text-muted">
-                        Qty {item.quantity} × {formatPrice(item.price, 'NPR')}
-                      </p>
-                    </div>
-                    <p className="text-sm font-medium text-ink">
-                      {formatPrice(item.subtotal, 'NPR')}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              <dl className="mt-5 space-y-3 border-t border-line pt-4 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted">Subtotal</dt>
-                  <dd className="font-medium text-ink">
-                    {formatPrice(orderSummary.subtotal, 'NPR')}
-                  </dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted">Delivery</dt>
-                  <dd className="font-medium text-ink">
-                    {orderSummary.shippingFee === 0 ? 'Free' : formatPrice(orderSummary.shippingFee, 'NPR')}
-                  </dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted">Discount</dt>
-                  <dd className="font-medium text-ink">
-                    {Number(orderSummary.discount) > 0
-                      ? `− ${formatPrice(orderSummary.discount, 'NPR')}`
-                      : '—'}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-t border-line pt-3 text-base">
-                  <dt className="font-semibold text-ink">Grand Total</dt>
-                  <dd className="font-semibold text-ink">
-                    {formatPrice(orderSummary.total, 'NPR')}
-                  </dd>
-                </div>
-              </dl>
-              {checkoutValidated ? (
-                <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs leading-relaxed text-emerald-800">
-                  Your cart and delivery details are verified. Click{' '}
-                  <span className="font-semibold">Place Order</span> to confirm your order.
-                </p>
-              ) : (
-                <p className="mt-4 rounded-lg border border-line bg-canvas px-3 py-2.5 text-xs leading-relaxed text-muted">
-                  Click <span className="font-semibold text-ink">Review Order</span> to verify stock
-                  and prices before placing your order.
-                </p>
-              )}
-              {orderSummary.amountToFreeShipping > 0 ? (
-                <p className="mt-4 flex items-start gap-2 rounded-lg bg-bronze-soft px-3 py-2.5 text-xs leading-relaxed text-ink/80">
-                  <TruckIcon className="mt-0.5 h-4 w-4 shrink-0 text-bronze-dark" aria-hidden="true" />
-                  Add {formatPrice(orderSummary.amountToFreeShipping, 'NPR')} more to get free delivery.
-                </p>
-              ) : (
-                <p className="mt-4 flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-xs leading-relaxed text-emerald-800">
-                  <TruckIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  Your order qualifies for free delivery.
-                </p>
-              )}
-              <p className="mt-4 text-xs leading-relaxed text-muted">
-                Orders over {formatPrice(FREE_SHIPPING_THRESHOLD, 'NPR')} get free delivery. Delivery in
-                2–4 business days within the Kathmandu Valley.
-              </p>
-              <Link
-                to="/cart"
-                className="mt-3 inline-block text-sm font-medium text-bronze hover:underline"
-              >
-                Edit cart
-              </Link>
-            </>
-          ) : (
-            <div className="mt-5 text-muted text-sm">
-              Loading order summary…
-            </div>
-          )}
-        </aside>
-      </div>
-    </Container>
-  )
-}
-
-function TruckIcon({ className, ...props }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      {...props}
-      aria-hidden="true"
-    >
-      <path d="M1 17h5v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2h1L20 3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2H1z" />
-      <circle cx="5.5" cy="17.5" r="1.5" />
-      <circle cx="18.5" cy="17.5" r="1.5" />
-    </svg>
+          </aside>
+        </div>
+      </Container>
+    </div>
   )
 }

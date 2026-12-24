@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import LoadingSpinner from './ui/LoadingSpinner'
+import Logo from './layout/Logo'
 
 export default function ProtectedRoute({ children, allowedRoles }) {
   const { user, isAuthenticated, loading } = useAuth()
@@ -8,7 +9,8 @@ export default function ProtectedRoute({ children, allowedRoles }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-canvas px-4">
+        <Logo size="lg" />
         <LoadingSpinner showLabel label="Checking your session…" />
       </div>
     )

@@ -17,10 +17,10 @@ export default function LoadingSpinner({
     <span
       role="status"
       aria-live="polite"
-      className={cn('inline-flex items-center gap-2 text-muted', className)}
+      className={cn('inline-flex items-center gap-2.5 text-muted', className)}
     >
-      <Loader2 className={cn('animate-spin', sizes[size])} aria-hidden="true" />
-      <span className={showLabel ? 'text-sm' : 'sr-only'}>{label}</span>
+      <Loader2 className={cn('animate-spin text-bronze', sizes[size])} aria-hidden="true" />
+      <span className={showLabel ? 'text-sm tracking-wide' : 'sr-only'}>{label}</span>
     </span>
   )
 }

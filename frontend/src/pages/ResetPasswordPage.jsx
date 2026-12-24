@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Eye, EyeOff, Loader2, Lock } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { cn } from '../lib/cn'
 import { fieldBase, fieldError, fieldIdle } from '../lib/formStyles'
@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
     <div>
       <label
         htmlFor={id}
-        className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+        className="mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60"
       >
         {label}
       </label>
@@ -82,7 +82,7 @@ export default function ResetPasswordPage() {
           onClick={() => setShowPassword((visible) => !visible)}
           aria-label={showPassword ? 'Hide password' : 'Show password'}
           aria-pressed={showPassword}
-          className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+          className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
         >
           {showPassword ? (
             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -100,13 +100,13 @@ export default function ResetPasswordPage() {
   )
 
   return (
-    <div className="rounded-2xl border border-line bg-paper p-6 shadow-sm sm:p-8">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-bronze">
-          Password help
-        </p>
-        <h1 className="mt-2 font-display text-3xl tracking-tight text-ink">Choose a new password</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
+    <div className="animate-fade-up rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-9">
+      <div className="mb-7">
+        <span className="eyebrow">Password help</span>
+        <h1 className="mt-3 font-display text-[2.1rem] leading-[1.08] tracking-[-0.02em] text-ink">
+          Choose a new password
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-muted">
           Use at least 8 characters. After resetting, you will be signed in automatically.
         </p>
       </div>
@@ -151,17 +151,20 @@ export default function ResetPasswordPage() {
                   Resetting…
                 </>
               ) : (
-                'Reset password'
+                <>
+                  Reset password
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </>
               )}
             </Button>
           </form>
         </>
       )}
 
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-7 border-t border-line pt-5 text-center text-sm text-muted">
         <Link
           to="/login"
-          className="font-medium text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
+          className="font-semibold text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
         >
           Back to sign in
         </Link>

@@ -16,6 +16,9 @@ const strengthLevels = [
   { label: 'Strong', bar: 'bg-emerald-500', text: 'text-emerald-700' },
 ]
 
+const labelClass =
+  'mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60'
+
 export default function Register() {
   const { user, isAuthenticated, loading, register } = useAuth()
   const navigate = useNavigate()
@@ -45,7 +48,7 @@ export default function Register() {
 
   if (loading) {
     return (
-      <div className="flex min-h-64 items-center justify-center rounded-2xl border border-line bg-paper p-8 shadow-sm">
+      <div className="flex min-h-64 items-center justify-center rounded-3xl border border-line bg-paper p-8 shadow-card">
         <LoadingSpinner showLabel label="Checking your session…" />
       </div>
     )
@@ -139,13 +142,13 @@ export default function Register() {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-paper p-6 shadow-sm sm:p-8">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-bronze">
-          Create account
-        </p>
-        <h1 className="mt-2 font-display text-3xl tracking-tight text-ink">Join AFS Commerce</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
+    <div className="animate-fade-up rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-9">
+      <div className="mb-7">
+        <span className="eyebrow">Create account</span>
+        <h1 className="mt-3 font-display text-[2.1rem] leading-[1.08] tracking-[-0.02em] text-ink">
+          Join AFS Commerce
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-muted">
           Create your account to shop, track orders, and save your favourite pieces.
         </p>
       </div>
@@ -156,10 +159,7 @@ export default function Register() {
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
-          <label
-            htmlFor="name"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-          >
+          <label htmlFor="name" className={labelClass}>
             Full name
           </label>
           <div className="relative">
@@ -191,10 +191,7 @@ export default function Register() {
         </div>
 
         <div>
-          <label
-            htmlFor="register-email"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-          >
+          <label htmlFor="register-email" className={labelClass}>
             Email address
           </label>
           <div className="relative">
@@ -227,10 +224,7 @@ export default function Register() {
         </div>
 
         <div>
-          <label
-            htmlFor="register-password"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-          >
+          <label htmlFor="register-password" className={labelClass}>
             Password
           </label>
           <div className="relative">
@@ -265,7 +259,7 @@ export default function Register() {
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
-              className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+              className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -298,10 +292,7 @@ export default function Register() {
                   />
                 ))}
               </div>
-              <p
-                className={cn('mt-1 text-xs font-medium', strength.meta.text)}
-                aria-live="polite"
-              >
+              <p className={cn('mt-1 text-xs font-medium', strength.meta.text)} aria-live="polite">
                 {strength.meta.label} password
               </p>
             </div>
@@ -309,10 +300,7 @@ export default function Register() {
         </div>
 
         <div>
-          <label
-            htmlFor="register-confirm-password"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
-          >
+          <label htmlFor="register-confirm-password" className={labelClass}>
             Confirm password
           </label>
           <div className="relative">
@@ -348,7 +336,7 @@ export default function Register() {
                 showConfirmPassword ? 'Hide password confirmation' : 'Show password confirmation'
               }
               aria-pressed={showConfirmPassword}
-              className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+              className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
             >
               {showConfirmPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -382,7 +370,13 @@ export default function Register() {
               aria-describedby={fieldErrors.terms ? 'terms-error' : undefined}
               className="mt-0.5 h-4 w-4 rounded border-line accent-bronze focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
             />
-            <span>I agree to the AFS Commerce Terms and Conditions.</span>
+            <span>
+              I agree to the AFS Commerce{' '}
+              <Link to="/terms" className="font-medium text-ink underline underline-offset-2">
+                Terms and Conditions
+              </Link>
+              .
+            </span>
           </label>
           {fieldErrors.terms ? (
             <p id="terms-error" className="mt-1.5 text-xs text-red-600">
@@ -403,11 +397,11 @@ export default function Register() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-7 border-t border-line pt-5 text-center text-sm text-muted">
         Already have an account?{' '}
         <Link
           to="/login"
-          className="font-medium text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
+          className="font-semibold text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
         >
           Login
         </Link>

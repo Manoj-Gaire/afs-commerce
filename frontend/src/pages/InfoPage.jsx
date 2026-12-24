@@ -1,13 +1,18 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, Mail, MapPin } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Loader2, Mail, MapPin } from 'lucide-react'
 import Container from '../components/ui/Container'
 import SectionHeading from '../components/ui/SectionHeading'
 import Button from '../components/ui/Button'
-import { emailPattern } from '../lib/formStyles'
+import ErrorMessage from '../components/ui/ErrorMessage'
+import { cn } from '../lib/cn'
+import { emailPattern, fieldBase, fieldIdle } from '../lib/formStyles'
 import { sendContactMessage } from '../services/siteService'
 
 const SUPPORT_EMAIL = 'support@afscommerce.com.np'
+
+const labelClass =
+  'mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60'
 
 const CONTENT = {
   about: {
@@ -104,101 +109,131 @@ export default function InfoPage({ page }) {
     }
   }
 
-  const inputClass =
-    'h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-bronze/25'
-
   return (
-    <Container className="max-w-3xl py-12 sm:py-16">
-      <SectionHeading eyebrow={content.eyebrow} title={content.title} />
-      <div className="mt-8 space-y-5">
-        {content.paragraphs.map((paragraph) => (
-          <p key={paragraph.slice(0, 48)} className="text-base leading-relaxed text-ink/80">
-            {paragraph}
-          </p>
-        ))}
-      </div>
+    <div className="bg-canvas">
+      <Container className="max-w-4xl py-12 sm:py-16 lg:py-20">
+        <SectionHeading eyebrow={content.eyebrow} title={content.title} />
 
-      {page === 'contact' ? (
-        <div className="mt-10 rounded-xl border border-line bg-paper p-6 sm:p-8">
-          <div className="mb-6 space-y-2 text-sm text-ink/80">
-            <p className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-bronze" aria-hidden="true" />
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium hover:text-bronze-dark hover:underline">
-                {SUPPORT_EMAIL}
-              </a>
-            </p>
-            <p className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-bronze" aria-hidden="true" />
-              Kathmandu, Nepal
-            </p>
+        <div className="mt-10 rounded-[2rem] border border-line bg-paper p-6 shadow-card sm:p-10">
+          <div className="space-y-5">
+            {content.paragraphs.map((paragraph, index) => (
+              <p
+                key={paragraph.slice(0, 48)}
+                className={cn(
+                  'leading-relaxed text-ink/75',
+                  index === 0 ? 'text-lg text-ink/85 sm:text-xl' : 'text-[0.95rem]',
+                )}
+              >
+                {paragraph}
+              </p>
+            ))}
           </div>
 
-          {sent ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-emerald-700" role="status">
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-              Thank you — your message has been sent. We reply within one business day, or sooner at {SUPPORT_EMAIL}.
-            </p>
-          ) : (
-            <form onSubmit={handleContactSubmit} noValidate className="space-y-4">
-              {error ? (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-                  {error}
+          {page === 'contact' ? (
+            <div className="mt-10 border-t border-line pt-8">
+              <div className="mb-6 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-ink/80">
+                <p className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-bronze-dark" aria-hidden="true" />
+                  <a
+                    href={`mailto:${SUPPORT_EMAIL}`}
+                    className="font-medium underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
+                  >
+                    {SUPPORT_EMAIL}
+                  </a>
                 </p>
-              ) : null}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="contact-name" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                    Your name
-                  </label>
-                  <input
-                    id="contact-name"
-                    type="text"
-                    value={form.name}
-                    onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-                    className={inputClass}
-                    placeholder="Full name"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="contact-email" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                    Email address
-                  </label>
-                  <input
-                    id="contact-email"
-                    type="email"
-                    value={form.email}
-                    onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-                    className={inputClass}
-                    placeholder="you@example.com"
-                  />
-                </div>
+                <p className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-bronze-dark" aria-hidden="true" />
+                  Kathmandu, Nepal
+                </p>
               </div>
-              <div>
-                <label htmlFor="contact-message" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                  Message
-                </label>
-                <textarea
-                  id="contact-message"
-                  rows={5}
-                  value={form.message}
-                  onChange={(event) => setForm((prev) => ({ ...prev, message: event.target.value }))}
-                  className="w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-bronze/25"
-                  placeholder="How can we help?"
-                />
-              </div>
-              <Button type="submit" disabled={sending} aria-busy={sending}>
-                {sending ? 'Sending…' : 'Send Message'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </form>
-          )}
-        </div>
-      ) : null}
 
-      <div className="mt-10">
-        <Button as={Link} to="/shop" variant="secondary">
-          Continue Shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Button>
-      </div>
-    </Container>
+              {sent ? (
+                <div
+                  className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm leading-relaxed text-emerald-800"
+                  role="status"
+                >
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Thank you — your message has been sent. We reply within one business day, or
+                    sooner at {SUPPORT_EMAIL}.
+                  </span>
+                </div>
+              ) : (
+                <form onSubmit={handleContactSubmit} noValidate className="space-y-5">
+                  {error ? (
+                    <ErrorMessage title="Message not sent" message={error} />
+                  ) : null}
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="contact-name" className={labelClass}>
+                        Your name
+                      </label>
+                      <input
+                        id="contact-name"
+                        type="text"
+                        value={form.name}
+                        onChange={(event) =>
+                          setForm((prev) => ({ ...prev, name: event.target.value }))
+                        }
+                        className={cn(fieldBase, fieldIdle)}
+                        placeholder="Full name"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="contact-email" className={labelClass}>
+                        Email address
+                      </label>
+                      <input
+                        id="contact-email"
+                        type="email"
+                        value={form.email}
+                        onChange={(event) =>
+                          setForm((prev) => ({ ...prev, email: event.target.value }))
+                        }
+                        className={cn(fieldBase, fieldIdle)}
+                        placeholder="you@example.com"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="contact-message" className={labelClass}>
+                      Message
+                    </label>
+                    <textarea
+                      id="contact-message"
+                      rows={5}
+                      value={form.message}
+                      onChange={(event) =>
+                        setForm((prev) => ({ ...prev, message: event.target.value }))
+                      }
+                      className={cn(fieldBase, fieldIdle, 'h-auto resize-y py-3')}
+                      placeholder="How can we help?"
+                    />
+                  </div>
+                  <Button type="submit" size="lg" disabled={sending} aria-busy={sending}>
+                    {sending ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Sending…
+                      </>
+                    ) : (
+                      <>
+                        Send Message <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="mt-10">
+          <Button as={Link} to="/shop" variant="secondary">
+            Continue Shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </Container>
+    </div>
   )
 }

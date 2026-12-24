@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Mail } from 'lucide-react'
+import { ArrowRight, Loader2, Mail } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { emailPattern, fieldBase, fieldError, fieldIdle } from '../lib/formStyles'
 import Button from '../components/ui/Button'
@@ -45,13 +45,13 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-paper p-6 shadow-sm sm:p-8">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-bronze">
-          Password help
-        </p>
-        <h1 className="mt-2 font-display text-3xl tracking-tight text-ink">Reset your password</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
+    <div className="animate-fade-up rounded-3xl border border-line bg-paper p-6 shadow-card sm:p-9">
+      <div className="mb-7">
+        <span className="eyebrow">Password help</span>
+        <h1 className="mt-3 font-display text-[2.1rem] leading-[1.08] tracking-[-0.02em] text-ink">
+          Reset your password
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-muted">
           Enter the email address you used to register. We will email you a secure link to choose
           a new password.
         </p>
@@ -73,7 +73,7 @@ export default function ForgotPasswordPage() {
           <div>
             <label
               htmlFor="forgot-email"
-              className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70"
+              className="mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60"
             >
               Email address
             </label>
@@ -113,17 +113,20 @@ export default function ForgotPasswordPage() {
                 Sending…
               </>
             ) : (
-              'Send reset link'
+              <>
+                Send reset link
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </>
             )}
           </Button>
         </form>
       )}
 
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-7 border-t border-line pt-5 text-center text-sm text-muted">
         Remembered your password?{' '}
         <Link
           to="/login"
-          className="font-medium text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
+          className="font-semibold text-ink underline-offset-4 transition-colors hover:text-bronze-dark hover:underline"
         >
           Sign in
         </Link>

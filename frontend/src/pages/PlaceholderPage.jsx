@@ -7,21 +7,23 @@ import Button from '../components/ui/Button'
 
 export default function PlaceholderPage({ title, description, icon = Compass }) {
   return (
-    <Container className="py-16 sm:py-20">
-      <SectionHeading eyebrow="AFS Commerce" title={title} description={description} />
-      <div className="mt-10">
-        <EmptyState
-          icon={icon}
-          title="Nothing to show here"
-          description="Try heading back to the home page or browsing the shop instead."
-          action={
-            <Button as={Link} to="/" variant="secondary">
-              Back to home
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          }
-        />
-      </div>
-    </Container>
+    <div className="bg-canvas">
+      <Container className="py-14 sm:py-20">
+        <SectionHeading eyebrow="AFS Commerce" title={title} description={description} />
+        <div className="mt-10">
+          <EmptyState
+            icon={icon}
+            title="Nothing to show here"
+            description="Try heading back to the home page or browsing the shop instead."
+            action={
+              <Button as={Link} to="/" variant="secondary">
+                Back to home
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            }
+          />
+        </div>
+      </Container>
+    </div>
   )
 }

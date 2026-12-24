@@ -47,60 +47,68 @@ export default function WishlistPage() {
 
   if (items.length === 0) {
     return (
-      <Container className="py-16 sm:py-20">
-        <SectionHeading eyebrow="Saved for Later" title="Wishlist" description="Tap the heart on any product to save it here." />
-        <div className="mt-10">
-          <EmptyState
-            icon={Heart}
-            title="Your wishlist is empty"
-            description="Browse the shop and tap the heart icon on products you love to save them for later."
-            action={
-              <Button as={Link} to="/shop">
-                Start Shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            }
+      <div className="bg-canvas">
+        <Container className="py-12 sm:py-16 lg:py-20">
+          <SectionHeading
+            eyebrow="Saved for Later"
+            title="Wishlist"
+            description="Tap the heart on any product to save it here."
           />
-        </div>
-      </Container>
+          <div className="mt-10">
+            <EmptyState
+              icon={Heart}
+              title="Your wishlist is empty"
+              description="Browse the shop and tap the heart icon on products you love to save them for later."
+              action={
+                <Button as={Link} to="/shop">
+                  Start Shopping <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              }
+            />
+          </div>
+        </Container>
+      </div>
     )
   }
 
   return (
-    <Container className="py-12 sm:py-16">
-      <SectionHeading
-        eyebrow="Saved for Later"
-        title="Wishlist"
-        description={`${products.length || items.length} saved ${items.length === 1 ? 'item' : 'items'}. Prices and stock are refreshed from the catalogue.`}
-      />
-      {syncError ? (
-        <div className="mt-8">
-          <ErrorMessage title="Wishlist sync problem" message={syncError} />
-        </div>
-      ) : null}
-      <div className="mt-10">
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <LoadingSpinner showLabel label="Loading wishlist…" />
+    <div className="bg-canvas">
+      <Container className="py-10 sm:py-14 lg:py-16">
+        <SectionHeading
+          eyebrow="Saved for Later"
+          title="Wishlist"
+          description={`${products.length || items.length} saved ${items.length === 1 ? 'item' : 'items'}. Prices and stock are refreshed from the catalogue.`}
+        />
+        {syncError ? (
+          <div className="mt-8">
+            <ErrorMessage title="Wishlist sync problem" message={syncError} />
           </div>
-        ) : products.length === 0 ? (
-          <EmptyState
-            icon={Heart}
-            title="Saved items unavailable"
-            description="These saved products could not be loaded right now. Please try again shortly."
-            action={
-              <Button variant="secondary" onClick={load}>
-                Try again
-              </Button>
-            }
-          />
-        ) : (
-          <ProductGrid>
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </ProductGrid>
-        )}
-      </div>
-    </Container>
+        ) : null}
+        <div className="mt-10">
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <LoadingSpinner showLabel label="Loading wishlist…" />
+            </div>
+          ) : products.length === 0 ? (
+            <EmptyState
+              icon={Heart}
+              title="Saved items unavailable"
+              description="These saved products could not be loaded right now. Please try again shortly."
+              action={
+                <Button variant="secondary" onClick={load}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <ProductGrid>
+              {products.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </ProductGrid>
+          )}
+        </div>
+      </Container>
+    </div>
   )
 }

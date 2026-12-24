@@ -94,6 +94,29 @@ const EMPTY_FORM = {
   isFeatured: false,
 }
 
+const STAT_ICONS = {
+  'Total products': Package,
+  'Active products': Eye,
+  'Inactive products': EyeOff,
+  'Out of stock': XCircle,
+  'Low stock (≤5)': ShieldAlert,
+  Orders: ShoppingBag,
+}
+
+const labelClass =
+  'mb-1.5 block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60'
+
+const selectClass =
+  'h-12 rounded-xl border border-line bg-paper pl-3.5 pr-10 text-sm text-ink transition-all duration-200 hover:border-line-strong focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15'
+
+const selectSmClass =
+  'h-10 rounded-xl border border-line bg-paper pl-3 pr-9 text-sm text-ink transition-all duration-200 hover:border-line-strong focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15 disabled:opacity-60'
+
+const thClass = 'px-4 py-3.5 font-semibold'
+
+const tableHeadRow =
+  'border-b border-line bg-cream/70 text-[0.64rem] uppercase tracking-[0.14em] text-muted'
+
 function formatDate(value) {
   if (!value) return '—'
   return new Date(value).toLocaleDateString('en-GB', {
@@ -101,6 +124,23 @@ function formatDate(value) {
     month: 'short',
     year: 'numeric',
   })
+}
+
+function PanelHeading({ eyebrow, title, description, action }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-2.5">
+        {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
+        <h2 className="font-display text-2xl font-medium leading-tight tracking-[-0.02em] text-ink sm:text-3xl">
+          {title}
+        </h2>
+        {description ? (
+          <p className="max-w-2xl text-sm leading-relaxed text-muted">{description}</p>
+        ) : null}
+      </div>
+      {action}
+    </div>
+  )
 }
 
 export default function AdminPage() {
@@ -310,18 +350,20 @@ export default function AdminPage() {
 
   if (!isAdmin) {
     return (
-      <Container className="py-16 sm:py-20">
-        <EmptyState
-          icon={ShieldAlert}
-          title="Administrator access required"
-          description="The admin panel is only available to accounts with the admin role. Customer accounts cannot manage products, stock, or orders."
-          action={
-            <Button as="a" href="/" variant="secondary">
-              Back to Home
-            </Button>
-          }
-        />
-      </Container>
+      <div className="bg-canvas">
+        <Container className="py-16 sm:py-20">
+          <EmptyState
+            icon={ShieldAlert}
+            title="Administrator access required"
+            description="The admin panel is only available to accounts with the admin role. Customer accounts cannot manage products, stock, or orders."
+            action={
+              <Button as="a" href="/" variant="secondary">
+                Back to Home
+              </Button>
+            }
+          />
+        </Container>
+      </div>
     )
   }
 
@@ -796,859 +838,1027 @@ export default function AdminPage() {
     value: form[field],
     onChange: setFormField(field),
     'aria-invalid': Boolean(fieldErrors[field]),
-    className: cn(fieldBase, 'px-3', fieldErrors[field] ? fieldError : fieldIdle),
+    className: cn(fieldBase, fieldErrors[field] ? fieldError : fieldIdle),
   })
 
+
   return (
-    <Container className="py-12 sm:py-16">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeading
-          eyebrow="Administration"
-          title="Admin Dashboard"
-          description="Manage products, stock, images, and orders."
-        />
-        <Button onClick={openCreateForm}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> Add New Product
-        </Button>
-      </div>
-
-      {notice ? (
-        <SuccessMessage className="mt-8" title="Done" message={notice} />
-      ) : null}
-      {error ? (
-        <div className="mt-8">
-          <ErrorMessage title="Something went wrong" message={error} onRetry={loadAll} />
-        </div>
-      ) : null}
-
-      <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        {stats.map((stat) => (
-          <div key={stat.label} className="rounded-xl border border-line bg-paper p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-              {stat.label}
-            </p>
-            <p className="mt-1 font-display text-3xl text-ink">{stat.value}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-10">
-        <SectionHeading
-          eyebrow="Administration"
-          title="Recent products"
-          description="The five most recently added products."
-        />
-        {recentProducts.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title="No products yet"
-            description="Add a product to see the most recent ones here."
+    <div className="bg-canvas">
+      <Container className="py-10 sm:py-14 lg:py-16">
+        {/* Header */}
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <SectionHeading
+            eyebrow="Administration"
+            title="Admin Dashboard"
+            description="Manage products, stock, images, and orders."
           />
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-line bg-paper">
-            <table className="w-full min-w-[640px] text-left">
-              <thead>
-                <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-wider text-muted">
-                  <th className="px-4 py-3 font-semibold">Product</th>
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-4 py-3 font-semibold">Price</th>
-                  <th className="px-4 py-3 font-semibold">Stock</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {recentProducts.map((product) => (
-                  <tr key={product.id} className="hover:bg-ink/[0.02]">
-                    <td className="px-4 py-3 text-sm font-medium text-ink">{product.name}</td>
-                    <td className="px-4 py-3 text-sm text-ink/70">{product.category}</td>
-                    <td className="px-4 py-3 text-sm text-ink">{formatPrice(product.price, 'NPR')}</td>
-                    <td className="px-4 py-3 text-sm text-ink/70">{product.stock}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          'rounded-full px-2.5 py-1 text-xs font-semibold',
-                          product.isActive === false
-                            ? 'bg-red-50 text-red-700'
-                            : product.stock === 0
-                              ? 'bg-red-50 text-red-700'
-                              : 'bg-emerald-50 text-emerald-700',
-                        )}
-                      >
-                        {product.isActive === false ? 'Inactive' : product.stock === 0 ? 'Out of stock' : 'Active'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="hidden items-center gap-1.5 rounded-full border border-line bg-paper px-4 py-2 text-xs text-muted sm:inline-flex">
+              Signed in as{' '}
+              <span className="font-semibold text-ink">{user?.name || 'Admin'}</span>
+            </span>
+            <Button onClick={openCreateForm} size="lg">
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add New Product
+            </Button>
           </div>
-        )}
-      </div>
+        </div>
 
-      {formOpen ? (
-        <form
-          onSubmit={handleSave}
-          noValidate
-          className="mt-8 rounded-xl border border-line bg-paper p-6 sm:p-8"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-2xl text-ink">
-              {editingId ? 'Edit Product' : 'Add Product'}
-            </h2>
-            <button
-              type="button"
-              onClick={closeForm}
-              aria-label="Close product form"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-ink/5 hover:text-ink"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
+        {notice ? <SuccessMessage className="mt-8" title="Done" message={notice} /> : null}
+        {error ? (
+          <div className="mt-8">
+            <ErrorMessage title="Something went wrong" message={error} onRetry={loadAll} />
           </div>
+        ) : null}
 
-          {formError ? (
-            <div ref={formErrorRef}>
-              <ErrorMessage className="mt-5" title="Could not save product" message={formError} />
-            </div>
-          ) : null}
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="admin-name" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Product name *
-              </label>
-              <input id="admin-name" type="text" placeholder="e.g. Classic White Cotton Shirt" {...fieldProps('name')} />
-              {fieldErrors.name ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.name}</p> : null}
-            </div>
-
-            <div>
-              <label htmlFor="admin-category" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Category *
-              </label>
-              <select id="admin-category" {...fieldProps('category')}>
-                {CATEGORIES.map((category) => (
-                  <option key={category.key} value={category.key}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="admin-subcategory" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Subcategory
-              </label>
-              <select id="admin-subcategory" value={form.subcategory} onChange={(event) => setForm((prev) => ({ ...prev, subcategory: event.target.value }))}>
-                <option value="">Select…</option>
-                {(SUBCATEGORIES[form.category] ?? []).map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.subcategory ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.subcategory}</p> : null}
-            </div>
-
-            <div>
-              <label htmlFor="admin-brand" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Brand
-              </label>
-              <input id="admin-brand" type="text" placeholder="e.g. Nike" {...fieldProps('brand')} />
-              {fieldErrors.brand ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.brand}</p> : null}
-            </div>
-
-            <div>
-              <label htmlFor="admin-sku" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                SKU
-              </label>
-              <input
-                id="admin-sku"
-                type="text"
-                placeholder="e.g. AFS-SHIRT-001 (optional, unique)"
-                maxLength={60}
-                {...fieldProps('sku')}
-              />
-              {fieldErrors.sku ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.sku}</p> : null}
-            </div>
-
-            <div>
-              <label htmlFor="admin-status" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Status
-              </label>
-              <select
-                id="admin-status"
-                value={form.isActive ? 'true' : 'false'}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, isActive: event.target.value === 'true' }))
-                }
+        {/* Stats */}
+        <div className="mt-10 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          {stats.map((stat) => {
+            const Icon = STAT_ICONS[stat.label]
+            return (
+              <div
+                key={stat.label}
+                className="rounded-2xl border border-line bg-paper p-5 shadow-soft transition-shadow duration-300 hover:shadow-card"
               >
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="admin-featured" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Featured product
-              </label>
-              <label htmlFor="admin-featured" className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-paper px-4 py-2.5 text-sm text-ink/70">
-                <input
-                  id="admin-featured"
-                  type="checkbox"
-                  checked={Boolean(form.isFeatured)}
-                  onChange={(event) => setForm((prev) => ({ ...prev, isFeatured: event.target.checked }))}
-                  className="h-4 w-4 rounded border-line accent-bronze"
-                />
-                Show on homepage
-              </label>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="admin-sizes" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Available sizes (comma separated)
-              </label>
-              <input id="admin-sizes" type="text" placeholder="S, M, L" {...fieldProps('sizes')} />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="admin-colors" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Available colors (comma separated)
-              </label>
-              <input id="admin-colors" type="text" placeholder="Black, White" {...fieldProps('colors')} />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="admin-tags" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink/70">
-                Tags (comma separated, max 20)
-              </label>
-              <input id="admin-tags" type="text" placeholder="Summer, Limited" {...fieldProps('tags')} />
-              {fieldErrors.tags ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.tags}</p> : null}
-            </div>
-
-            <div>
-              <label htmlFor="admin-badge" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Badge
-              </label>
-              <select id="admin-badge" {...fieldProps('badge')}>
-                <option value="">None</option>
-                <option value="New">New</option>
-                <option value="Best Seller">Best Seller</option>
-                <option value="Sale">Sale</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="admin-price" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Selling / discounted price (NPR) *
-              </label>
-              <input id="admin-price" type="number" min="0" step="0.01" placeholder="4990" {...fieldProps('price')} />
-              {fieldErrors.price ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.price}</p> : null}
-            </div>
-
-            <div>
-              <label htmlFor="admin-compare" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Regular price / compare-at (NPR)
-              </label>
-              <input id="admin-compare" type="number" min="0" step="0.01" placeholder="6990 (optional)" {...fieldProps('compareAtPrice')} />
-              {fieldErrors.compareAtPrice ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.compareAtPrice}</p> : null}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="admin-stock" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Stock *
-              </label>
-              <input id="admin-stock" type="number" min="0" step="1" placeholder="25" {...fieldProps('stock')} />
-              {fieldErrors.stock ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.stock}</p> : null}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="admin-description" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                Description *
-              </label>
-              <textarea
-                id="admin-description"
-                rows={4}
-                placeholder="Describe the product, materials, and fit…"
-                aria-invalid={Boolean(fieldErrors.description)}
-                value={form.description}
-                onChange={setFormField('description')}
-                className={cn(
-                  'w-full rounded-xl border bg-paper px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2',
-                  fieldErrors.description ? fieldError : fieldIdle,
-                )}
-              />
-              {fieldErrors.description ? <p className="mt-1.5 text-xs text-red-600">{fieldErrors.description}</p> : null}
-            </div>
-
-            <div className="sm:col-span-2">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="block text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-                  {editingId ? 'Product images' : 'Upload product images'}
-                </span>
-                <span className="text-xs text-muted">
-                  {existingImages.length + files.length}/{MAX_IMAGES} images
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <input
-                  id="admin-images"
-                  name="images"
-                  type="file"
-                  accept={ACCEPT_IMAGES_ATTR}
-                  multiple
-                  onChange={handleImageSelect}
-                  disabled={saving || existingImages.length + files.length >= MAX_IMAGES}
-                  className="peer sr-only"
-                />
-                <label
-                  htmlFor="admin-images"
-                  className={cn(
-                    'inline-flex cursor-pointer items-center gap-2 rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-ink-soft focus-within:outline-none focus-within:ring-2 focus-within:ring-bronze/40 peer-focus-visible:ring-2 peer-focus-visible:ring-bronze/40',
-                    (saving || existingImages.length + files.length >= MAX_IMAGES) &&
-                      'cursor-not-allowed opacity-50',
-                  )}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Choose Images
-                </label>
-                <span className="text-xs text-muted">
-                  JPG, JPEG, PNG or WebP · up to 5 MB each
-                </span>
-              </div>
-              <p className="mt-1.5 text-xs text-muted">
-                Select multiple images at once (max {MAX_IMAGES} images). Star an image to choose
-                the primary one — previews appear below before you save.
-              </p>
-
-              {existingImages.length + files.length > 0 ? (
-                <div className="mt-3 space-y-3">
-                  {existingImages.length > 0 ? (
-                    <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                          Current images ({existingImages.length})
-                        </span>
-                        <span className="text-[0.68rem] text-muted">
-                          Removals apply when you save
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-                        {existingImages.map((url) => {
-                          const isPrimary =
-                            effectivePrimary?.source === 'existing' &&
-                            effectivePrimary.url === url
-                          return (
-                            <div
-                              key={url}
-                              className={cn(
-                                'group relative overflow-hidden rounded-lg border bg-canvas',
-                                isPrimary ? 'border-bronze ring-2 ring-bronze/30' : 'border-line',
-                              )}
-                            >
-                              <img
-                                src={url}
-                                alt=""
-                                className="h-24 w-full object-cover"
-                                loading="lazy"
-                              />
-                              {isPrimary ? (
-                                <span className="absolute left-1 top-1 rounded bg-bronze px-1.5 py-0.5 text-[0.58rem] font-bold uppercase tracking-wide text-white shadow">
-                                  Primary
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPrimarySelection({ source: 'existing', url })
-                                  }
-                                  aria-label="Set this existing image as primary"
-                                  title="Set as primary"
-                                  className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-ink/75 py-1 text-[0.62rem] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-                                >
-                                  <Star className="h-3 w-3" aria-hidden="true" /> Primary
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => removeExistingImage(url)}
-                                aria-label="Remove this existing image"
-                                title="Remove image"
-                                className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow hover:bg-red-700"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {imagePreviews.length > 0 ? (
-                    <div>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                          New images to upload ({imagePreviews.length})
-                        </span>
-                        {uploadProgress > 0 && uploadProgress < 100 ? (
-                          <span className="text-xs text-muted">{uploadProgress}%</span>
-                        ) : null}
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-                        {imagePreviews.map((preview, index) => {
-                          const isPrimary =
-                            effectivePrimary?.source === 'new' &&
-                            effectivePrimary.index === index
-                          return (
-                            <div
-                              key={`${preview.url}-${index}`}
-                              className={cn(
-                                'group relative overflow-hidden rounded-lg border bg-canvas',
-                                isPrimary ? 'border-bronze ring-2 ring-bronze/30' : 'border-line',
-                              )}
-                            >
-                              <img
-                                src={preview.url}
-                                alt=""
-                                className="h-24 w-full object-cover"
-                                loading="lazy"
-                              />
-                              {isPrimary ? (
-                                <span className="absolute left-1 top-1 rounded bg-bronze px-1.5 py-0.5 text-[0.58rem] font-bold uppercase tracking-wide text-white shadow">
-                                  Primary
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPrimarySelection({ source: 'new', index })
-                                  }
-                                  aria-label={`Set new image ${index + 1} as primary`}
-                                  title="Set as primary"
-                                  className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-ink/75 py-1 text-[0.62rem] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-                                >
-                                  <Star className="h-3 w-3" aria-hidden="true" /> Primary
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => removeNewPreview(index)}
-                                aria-label={`Remove new image ${index + 1}`}
-                                title="Remove image"
-                                className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow hover:bg-red-700"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          )
-                        })}
-                      </div>
-                      {uploadProgress > 0 && uploadProgress < 100 ? (
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line">
-                          <div
-                            className="h-full bg-bronze transition-all duration-300"
-                            style={{ width: `${uploadProgress}%` }}
-                          />
-                        </div>
-                      ) : null}
-                    </div>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-muted">
+                    {stat.label}
+                  </p>
+                  {Icon ? (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-bronze/20 bg-bronze-soft/70 text-bronze-dark">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
                   ) : null}
                 </div>
-              ) : (
-                <p className="mt-3 rounded-lg border border-dashed border-line bg-canvas/40 px-3 py-4 text-center text-xs text-muted">
-                  No images yet. Add up to {MAX_IMAGES} images — the starred (primary) image is
-                  shown on storefront cards.
-                </p>
-              )}
-
-              {editingId && existingImages.length === 0 && files.length === 0 ? (
-                <p className="mt-2 text-xs text-amber-700">
-                  Saving with no images will remove all current images from this product.
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button type="submit" disabled={saving} aria-busy={saving}>
-              {saving ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Saving…
-                </>
-              ) : editingId ? (
-                'Save Changes'
-              ) : (
-                'Create Product'
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={closeForm}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : null}
-
-      <div className="mt-8 flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <label htmlFor="admin-search" className="sr-only">Search products</label>
-          <input
-            id="admin-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search inventory by name or SKU…"
-            className={cn(fieldBase, 'pl-10 pr-3', fieldIdle)}
-          />
+                <p className="mt-2 font-display text-3xl text-ink">{stat.value}</p>
+              </div>
+            )
+          })}
         </div>
-        <label htmlFor="admin-category-filter" className="sr-only">Filter by category</label>
-        <select
-          id="admin-category-filter"
-          value={categoryFilter}
-          onChange={(event) => setCategoryFilter(event.target.value)}
-          className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
-        >
-          <option value="all">All categories</option>
-          {CATEGORIES.map((category) => (
-            <option key={category.key} value={category.key}>
-              {category.label}
-            </option>
-          ))}
-        </select>
-        <label htmlFor="admin-status-filter" className="sr-only">Filter by status</label>
-        <select
-          id="admin-status-filter"
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
-        >
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
-        {hasActiveFilters ? (
-          <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-            Clear filters
-          </Button>
-        ) : null}
-      </div>
 
-      {!loading ? (
-        <p className="mt-3 text-xs text-muted">
-          Showing {filteredProducts.length} of {products.length}{' '}
-          {products.length === 1 ? 'product' : 'products'}
-          {hasActiveFilters ? ' (filtered)' : ''}
-        </p>
-      ) : null}
-
-      <div className="mt-6">
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <LoadingSpinner showLabel label="Loading inventory…" />
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title="No products match"
-            description="Try a different search or category, or add a new product."
-            action={
-              hasActiveFilters ? (
-                <Button variant="secondary" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={openCreateForm}>
-                  <Plus className="h-4 w-4" aria-hidden="true" /> Add New Product
-                </Button>
-              )
-            }
+        {/* Recent products */}
+        <div className="mt-14">
+          <PanelHeading
+            eyebrow="Administration"
+            title="Recent products"
+            description="The five most recently added products."
           />
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-line bg-paper">
-            <table className="w-full min-w-[880px] text-left">
-              <thead>
-                <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-[0.14em] text-muted">
-                  <th className="px-4 py-3 font-semibold">Product</th>
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-4 py-3 font-semibold">Price</th>
-                  <th className="px-4 py-3 font-semibold">Stock</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Sold</th>
-                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filteredProducts.map((product) => {
-                  const productImages = product.images ?? []
-                  const atImageLimit = productImages.length >= MAX_IMAGES
-                  const addingImages = imageAddBusyId === product.id
-                  return (
-                    <tr key={product.id} className="align-top hover:bg-ink/[0.02]">
-                      <td className="px-4 py-3">
-                        <div className="flex items-start gap-3">
-                          {product.image ? (
-                            <img
-                              src={product.image}
-                              alt={product.name}
-                              className="h-12 w-11 shrink-0 rounded-md object-cover"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <span className="flex h-12 w-11 shrink-0 items-center justify-center rounded-md bg-canvas text-[0.6rem] text-muted">
-                              No img
-                            </span>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-ink">{product.name}</p>
-                            <p className="text-xs text-muted">
-                              Added {formatDate(product.createdAt)}
-                              {product.sku ? ` · SKU ${product.sku}` : ''}
-                            </p>
-                            {productImages.length > 1 ? (
-                              <div className="mt-1.5 flex flex-wrap gap-1">
-                                {productImages.map((src, index) => {
-                                  const isPrimary = product.primaryImage === src
-                                  const busyKey = `${product.id}:${src}`
-                                  return (
-                                    <span
-                                      key={`${src}-${index}`}
-                                      className={cn(
-                                        'group relative inline-flex h-8 w-8 overflow-hidden rounded-md border',
-                                        isPrimary ? 'border-bronze ring-1 ring-bronze/40' : 'border-line',
-                                      )}
-                                      title={isPrimary ? 'Primary image' : 'Set as primary image'}
-                                    >
-                                      <img
-                                        src={src}
-                                        alt=""
-                                        className="h-full w-full object-cover"
-                                        loading="lazy"
-                                      />
-                                      {!isPrimary ? (
-                                        <button
-                                          type="button"
-                                          aria-label={`Set ${product.name} image ${index + 1} as primary`}
-                                          title="Set as primary"
-                                          onClick={() => handleSetPrimaryProductImage(product, src)}
-                                          disabled={imageBusyId !== null && imageBusyId === busyKey}
-                                          className="absolute inset-0 flex items-center justify-center bg-ink/55 text-[0.68rem] font-semibold text-white opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
-                                        >
-                                          ★
-                                        </button>
-                                      ) : null}
-                                      <button
-                                        type="button"
-                                        aria-label={`Remove image ${index + 1} from ${product.name}`}
-                                        title="Remove image"
-                                        onClick={() => handleRemoveProductImage(product, src)}
-                                        disabled={imageBusyId === busyKey}
-                                        className="absolute right-0 top-0 z-10 flex h-4 w-4 items-center justify-center bg-red-600 text-[0.65rem] font-bold text-white hover:bg-red-700 disabled:opacity-50"
-                                      >
-                                        ×
-                                      </button>
-                                    </span>
-                                  )
-                                })}
-                              </div>
-                            ) : null}
-                            {productImages.length > 0 && productImages.length <= 1 ? (
-                              <p className="mt-1.5 text-[0.68rem] text-muted">
-                                {productImages.length} image
-                              </p>
-                            ) : null}
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                              {!atImageLimit ? (
-                                <label
-                                  className={cn(
-                                    'inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-paper px-2 py-1 text-xs font-medium text-ink/70 transition-colors hover:bg-ink/5',
-                                    addingImages && 'pointer-events-none opacity-60',
-                                  )}
-                                  title="Add more images to this product"
-                                >
-                                  {addingImages ? (
-                                    <>
-                                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                                      Uploading…
-                                    </>
-                                  ) : (
-                                    <>＋ Add image</>
-                                  )}
-                                  <input
-                                    type="file"
-                                    accept={ACCEPT_IMAGES_ATTR}
-                                    multiple
-                                    className="sr-only"
-                                    disabled={addingImages}
-                                    onChange={(event) => handleAddProductImages(product, event)}
-                                  />
-                                </label>
-                              ) : (
-                                <span className="text-[0.68rem] text-muted">
-                                  {MAX_IMAGES}/{MAX_IMAGES} images
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-ink/70">{product.category}</td>
-                      <td className="px-4 py-3 text-sm text-ink">
-                        {formatPrice(product.price, 'NPR')}
-                        {product.compareAtPrice ? (
-                          <span className="ml-1.5 block text-xs text-muted line-through sm:inline">
-                            {formatPrice(product.compareAtPrice, 'NPR')}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn(
-                            'inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold',
-                            product.stock === 0
-                              ? 'bg-red-50 text-red-700'
-                              : product.stock <= 5
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-emerald-50 text-emerald-700',
-                          )}
-                        >
-                          {product.stock === 0 ? 'Out of stock' : `${product.stock} in stock`}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold',
-                            product.isActive === false
-                              ? 'bg-red-50 text-red-700'
-                              : 'bg-emerald-50 text-emerald-700',
-                          )}
-                        >
+          {recentProducts.length === 0 ? (
+            <div className="mt-6">
+              <EmptyState
+                icon={Package}
+                title="No products yet"
+                description="Add a product to see the most recent ones here."
+              />
+            </div>
+          ) : (
+            <div className="mt-6 overflow-hidden rounded-[1.75rem] border border-line bg-paper shadow-soft">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left">
+                  <thead>
+                    <tr className={tableHeadRow}>
+                      <th className={thClass}>Product</th>
+                      <th className={thClass}>Category</th>
+                      <th className={thClass}>Price</th>
+                      <th className={thClass}>Stock</th>
+                      <th className={thClass}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {recentProducts.map((product) => (
+                      <tr key={product.id} className="transition-colors hover:bg-cream/50">
+                        <td className="px-4 py-3.5 text-sm font-medium text-ink">{product.name}</td>
+                        <td className="px-4 py-3.5 text-sm text-ink/70">{product.category}</td>
+                        <td className="px-4 py-3.5 text-sm text-ink">
+                          {formatPrice(product.price, 'NPR')}
+                        </td>
+                        <td className="px-4 py-3.5 text-sm text-ink/70">{product.stock}</td>
+                        <td className="px-4 py-3.5">
                           <span
                             className={cn(
-                              'h-1.5 w-1.5 rounded-full',
-                              product.isActive === false ? 'bg-red-500' : 'bg-emerald-500',
+                              'rounded-full px-2.5 py-1 text-[0.68rem] font-semibold',
+                              product.isActive === false
+                                ? 'bg-red-50 text-red-700'
+                                : product.stock === 0
+                                  ? 'bg-red-50 text-red-700'
+                                  : 'bg-emerald-50 text-emerald-700',
                             )}
-                            aria-hidden="true"
-                          />
-                          {product.isActive === false ? 'Inactive' : 'Active'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-ink/70">{product.soldCount}</td>
-                      <td className="px-4 py-3">
-                        {confirmDeleteId === product.id ? (
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <span className="text-xs text-red-700">Delete this product?</span>
-                            <Button
-                              size="sm"
-                              variant="bronze"
-                              onClick={() => handleDelete(product)}
-                              disabled={deletingId === product.id}
-                            >
-                              {deletingId === product.id ? 'Deleting…' : 'Confirm'}
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteId(null)}>
-                              No
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-end gap-0.5">
-                            {stockEditId === product.id ? (
-                              <span className="flex items-center gap-2">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  value={stockEditValue}
-                                  onChange={(event) => setStockEditValue(event.target.value)}
-                                  aria-label={`Update stock for ${product.name}`}
-                                  className="h-8 w-20 rounded-lg border border-line bg-paper px-2 text-sm"
+                          >
+                            {product.isActive === false
+                              ? 'Inactive'
+                              : product.stock === 0
+                                ? 'Out of stock'
+                                : 'Active'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Product form */}
+        {formOpen ? (
+          <form
+            onSubmit={handleSave}
+            noValidate
+            className="animate-fade-up mt-10 rounded-[1.75rem] border border-line bg-paper p-6 shadow-card sm:p-8"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-line pb-5">
+              <div>
+                <span className="eyebrow">{editingId ? 'Edit product' : 'New product'}</span>
+                <h2 className="mt-2.5 font-display text-2xl tracking-tight text-ink sm:text-3xl">
+                  {editingId ? 'Edit Product' : 'Add Product'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeForm}
+                aria-label="Close product form"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-paper text-muted transition-colors hover:border-ink/30 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {formError ? (
+              <div ref={formErrorRef}>
+                <ErrorMessage className="mt-5" title="Could not save product" message={formError} />
+              </div>
+            ) : null}
+
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="admin-name" className={labelClass}>
+                  Product name *
+                </label>
+                <input
+                  id="admin-name"
+                  type="text"
+                  placeholder="e.g. Classic White Cotton Shirt"
+                  {...fieldProps('name')}
+                />
+                {fieldErrors.name ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.name}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="admin-category" className={labelClass}>
+                  Category *
+                </label>
+                <select
+                  id="admin-category"
+                  value={form.category}
+                  onChange={setFormField('category')}
+                  aria-invalid={Boolean(fieldErrors.category)}
+                  className={cn(
+                    selectClass,
+                    'w-full',
+                    fieldErrors.category ? fieldError : fieldIdle,
+                  )}
+                >
+                  {CATEGORIES.map((category) => (
+                    <option key={category.key} value={category.key}>
+                      {category.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="admin-subcategory" className={labelClass}>
+                  Subcategory
+                </label>
+                <select
+                  id="admin-subcategory"
+                  value={form.subcategory}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, subcategory: event.target.value }))
+                  }
+                  aria-invalid={Boolean(fieldErrors.subcategory)}
+                  className={cn(
+                    selectClass,
+                    'w-full',
+                    fieldErrors.subcategory ? fieldError : fieldIdle,
+                  )}
+                >
+                  <option value="">Select…</option>
+                  {(SUBCATEGORIES[form.category] ?? []).map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.subcategory ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.subcategory}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="admin-brand" className={labelClass}>
+                  Brand
+                </label>
+                <input
+                  id="admin-brand"
+                  type="text"
+                  placeholder="e.g. Nike"
+                  {...fieldProps('brand')}
+                />
+                {fieldErrors.brand ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.brand}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="admin-sku" className={labelClass}>
+                  SKU
+                </label>
+                <input
+                  id="admin-sku"
+                  type="text"
+                  placeholder="e.g. AFS-SHIRT-001 (optional, unique)"
+                  maxLength={60}
+                  {...fieldProps('sku')}
+                />
+                {fieldErrors.sku ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.sku}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="admin-status" className={labelClass}>
+                  Status
+                </label>
+                <select
+                  id="admin-status"
+                  value={form.isActive ? 'true' : 'false'}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, isActive: event.target.value === 'true' }))
+                  }
+                  className={cn(selectClass, 'w-full', fieldIdle)}
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
+
+              <div>
+                <span className={labelClass}>Featured product</span>
+                <label
+                  htmlFor="admin-featured"
+                  className="flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-paper px-4 text-sm text-ink/75 transition-colors hover:border-line-strong"
+                >
+                  <input
+                    id="admin-featured"
+                    type="checkbox"
+                    checked={Boolean(form.isFeatured)}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, isFeatured: event.target.checked }))
+                    }
+                    className="h-4 w-4 rounded border-line accent-bronze"
+                  />
+                  Show on homepage
+                </label>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="admin-sizes" className={labelClass}>
+                  Available sizes (comma separated)
+                </label>
+                <input
+                  id="admin-sizes"
+                  type="text"
+                  placeholder="S, M, L"
+                  {...fieldProps('sizes')}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="admin-colors" className={labelClass}>
+                  Available colors (comma separated)
+                </label>
+                <input
+                  id="admin-colors"
+                  type="text"
+                  placeholder="Black, White"
+                  {...fieldProps('colors')}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="admin-tags" className={labelClass}>
+                  Tags (comma separated, max 20)
+                </label>
+                <input
+                  id="admin-tags"
+                  type="text"
+                  placeholder="Summer, Limited"
+                  {...fieldProps('tags')}
+                />
+                {fieldErrors.tags ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.tags}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="admin-badge" className={labelClass}>
+                  Badge
+                </label>
+                <select
+                  id="admin-badge"
+                  value={form.badge}
+                  onChange={setFormField('badge')}
+                  aria-invalid={Boolean(fieldErrors.badge)}
+                  className={cn(
+                    selectClass,
+                    'w-full',
+                    fieldErrors.badge ? fieldError : fieldIdle,
+                  )}
+                >
+                  <option value="">None</option>
+                  <option value="New">New</option>
+                  <option value="Best Seller">Best Seller</option>
+                  <option value="Sale">Sale</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="admin-price" className={labelClass}>
+                  Selling / discounted price (NPR) *
+                </label>
+                <input
+                  id="admin-price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="4990"
+                  {...fieldProps('price')}
+                />
+                {fieldErrors.price ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.price}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="admin-compare" className={labelClass}>
+                  Regular price / compare-at (NPR)
+                </label>
+                <input
+                  id="admin-compare"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="6990 (optional)"
+                  {...fieldProps('compareAtPrice')}
+                />
+                {fieldErrors.compareAtPrice ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.compareAtPrice}</p>
+                ) : null}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="admin-stock" className={labelClass}>
+                  Stock *
+                </label>
+                <input
+                  id="admin-stock"
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="25"
+                  {...fieldProps('stock')}
+                />
+                {fieldErrors.stock ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.stock}</p>
+                ) : null}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="admin-description" className={labelClass}>
+                  Description *
+                </label>
+                <textarea
+                  id="admin-description"
+                  rows={4}
+                  placeholder="Describe the product, materials, and fit…"
+                  aria-invalid={Boolean(fieldErrors.description)}
+                  value={form.description}
+                  onChange={setFormField('description')}
+                  className={cn(
+                    'w-full rounded-xl border bg-paper px-3.5 py-3 text-sm text-ink shadow-[inset_0_1px_2px_rgba(22,19,15,0.03)] placeholder:text-muted/60 transition-all duration-200 focus:outline-none focus:ring-4',
+                    fieldErrors.description ? fieldError : fieldIdle,
+                  )}
+                />
+                {fieldErrors.description ? (
+                  <p className="mt-1.5 text-xs text-red-600">{fieldErrors.description}</p>
+                ) : null}
+              </div>
+
+              <div className="sm:col-span-2">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink/60">
+                    {editingId ? 'Product images' : 'Upload product images'}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {existingImages.length + files.length}/{MAX_IMAGES} images
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    id="admin-images"
+                    name="images"
+                    type="file"
+                    accept={ACCEPT_IMAGES_ATTR}
+                    multiple
+                    onChange={handleImageSelect}
+                    disabled={saving || existingImages.length + files.length >= MAX_IMAGES}
+                    className="peer sr-only"
+                  />
+                  <label
+                    htmlFor="admin-images"
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-ink-soft focus-within:outline-none focus-within:ring-2 focus-within:ring-bronze/40 peer-focus-visible:ring-2 peer-focus-visible:ring-bronze/40',
+                      (saving || existingImages.length + files.length >= MAX_IMAGES) &&
+                        'cursor-not-allowed opacity-50',
+                    )}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Choose Images
+                  </label>
+                  <span className="text-xs text-muted">
+                    JPG, JPEG, PNG or WebP · up to 5 MB each
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-muted">
+                  Select multiple images at once (max {MAX_IMAGES} images). Star an image to choose
+                  the primary one — previews appear below before you save.
+                </p>
+
+                {existingImages.length + files.length > 0 ? (
+                  <div className="mt-4 space-y-4">
+                    {existingImages.length > 0 ? (
+                      <div>
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                            Current images ({existingImages.length})
+                          </span>
+                          <span className="text-[0.68rem] text-muted">
+                            Removals apply when you save
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+                          {existingImages.map((url) => {
+                            const isPrimary =
+                              effectivePrimary?.source === 'existing' &&
+                              effectivePrimary.url === url
+                            return (
+                              <div
+                                key={url}
+                                className={cn(
+                                  'group relative overflow-hidden rounded-xl border bg-canvas',
+                                  isPrimary ? 'border-bronze ring-2 ring-bronze/30' : 'border-line',
+                                )}
+                              >
+                                <img
+                                  src={url}
+                                  alt=""
+                                  className="h-24 w-full object-cover"
+                                  loading="lazy"
                                 />
+                                {isPrimary ? (
+                                  <span className="absolute left-1.5 top-1.5 rounded-full bg-bronze px-2 py-0.5 text-[0.56rem] font-bold uppercase tracking-wide text-white shadow">
+                                    Primary
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPrimarySelection({ source: 'existing', url })
+                                    }
+                                    aria-label="Set this existing image as primary"
+                                    title="Set as primary"
+                                    className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-ink/75 py-1.5 text-[0.62rem] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                                  >
+                                    <Star className="h-3 w-3" aria-hidden="true" /> Primary
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => removeExistingImage(url)}
+                                  aria-label="Remove this existing image"
+                                  title="Remove image"
+                                  className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow transition-colors hover:bg-red-700"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {imagePreviews.length > 0 ? (
+                      <div>
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                            New images to upload ({imagePreviews.length})
+                          </span>
+                          {uploadProgress > 0 && uploadProgress < 100 ? (
+                            <span className="text-xs text-muted">{uploadProgress}%</span>
+                          ) : null}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+                          {imagePreviews.map((preview, index) => {
+                            const isPrimary =
+                              effectivePrimary?.source === 'new' &&
+                              effectivePrimary.index === index
+                            return (
+                              <div
+                                key={`${preview.url}-${index}`}
+                                className={cn(
+                                  'group relative overflow-hidden rounded-xl border bg-canvas',
+                                  isPrimary ? 'border-bronze ring-2 ring-bronze/30' : 'border-line',
+                                )}
+                              >
+                                <img
+                                  src={preview.url}
+                                  alt=""
+                                  className="h-24 w-full object-cover"
+                                  loading="lazy"
+                                />
+                                {isPrimary ? (
+                                  <span className="absolute left-1.5 top-1.5 rounded-full bg-bronze px-2 py-0.5 text-[0.56rem] font-bold uppercase tracking-wide text-white shadow">
+                                    Primary
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPrimarySelection({ source: 'new', index })
+                                    }
+                                    aria-label={`Set new image ${index + 1} as primary`}
+                                    title="Set as primary"
+                                    className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-ink/75 py-1.5 text-[0.62rem] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                                  >
+                                    <Star className="h-3 w-3" aria-hidden="true" /> Primary
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => removeNewPreview(index)}
+                                  aria-label={`Remove new image ${index + 1}`}
+                                  title="Remove image"
+                                  className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow transition-colors hover:bg-red-700"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            )
+                          })}
+                        </div>
+                        {uploadProgress > 0 && uploadProgress < 100 ? (
+                          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-line">
+                            <div
+                              className="h-full rounded-full bg-bronze transition-all duration-300"
+                              style={{ width: `${uploadProgress}%` }}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="mt-3 rounded-2xl border border-dashed border-line bg-canvas/50 px-4 py-6 text-center text-xs leading-relaxed text-muted">
+                    No images yet. Add up to {MAX_IMAGES} images — the starred (primary) image is
+                    shown on storefront cards.
+                  </p>
+                )}
+
+                {editingId && existingImages.length === 0 && files.length === 0 ? (
+                  <p className="mt-2 text-xs text-amber-700">
+                    Saving with no images will remove all current images from this product.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="mt-7 flex flex-wrap gap-3 border-t border-line pt-6">
+              <Button type="submit" disabled={saving} aria-busy={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Saving…
+                  </>
+                ) : editingId ? (
+                  'Save Changes'
+                ) : (
+                  'Create Product'
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={closeForm}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : null}
+
+        {/* Inventory controls */}
+        <div className="mt-10 border-t border-line pt-10">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <label htmlFor="admin-search" className="sr-only">
+                Search products
+              </label>
+              <input
+                id="admin-search"
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search inventory by name or SKU…"
+                className={cn(fieldBase, 'pl-10 pr-3', fieldIdle)}
+              />
+            </div>
+            <label htmlFor="admin-category-filter" className="sr-only">
+              Filter by category
+            </label>
+            <select
+              id="admin-category-filter"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              className={cn(selectClass, 'w-full lg:w-auto')}
+            >
+              <option value="all">All categories</option>
+              {CATEGORIES.map((category) => (
+                <option key={category.key} value={category.key}>
+                  {category.label}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="admin-status-filter" className="sr-only">
+              Filter by status
+            </label>
+            <select
+              id="admin-status-filter"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className={cn(selectClass, 'w-full lg:w-auto')}
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            {hasActiveFilters ? (
+              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : null}
+          </div>
+
+          {!loading ? (
+            <p className="mt-3 text-xs text-muted">
+              Showing {filteredProducts.length} of {products.length}{' '}
+              {products.length === 1 ? 'product' : 'products'}
+              {hasActiveFilters ? ' (filtered)' : ''}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="mt-6">
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <LoadingSpinner showLabel label="Loading inventory…" />
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="No products match"
+              description="Try a different search or category, or add a new product."
+              action={
+                hasActiveFilters ? (
+                  <Button variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Button variant="secondary" onClick={openCreateForm}>
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Add New Product
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div className="overflow-hidden rounded-[1.75rem] border border-line bg-paper shadow-soft">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[880px] text-left">
+                  <thead>
+                    <tr className={tableHeadRow}>
+                      <th className={thClass}>Product</th>
+                      <th className={thClass}>Category</th>
+                      <th className={thClass}>Price</th>
+                      <th className={thClass}>Stock</th>
+                      <th className={thClass}>Status</th>
+                      <th className={thClass}>Sold</th>
+                      <th className="px-4 py-3.5 text-right font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {filteredProducts.map((product) => {
+                      const productImages = product.images ?? []
+                      const atImageLimit = productImages.length >= MAX_IMAGES
+                      const addingImages = imageAddBusyId === product.id
+                      return (
+                        <tr
+                          key={product.id}
+                          className="align-top transition-colors hover:bg-cream/50"
+                        >
+                          <td className="px-4 py-4">
+                            <div className="flex items-start gap-3.5">
+                              {product.image ? (
+                                <img
+                                  src={product.image}
+                                  alt={product.name}
+                                  className="h-14 w-12 shrink-0 rounded-xl border border-line object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <span className="flex h-14 w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-canvas text-[0.58rem] text-muted">
+                                  No img
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-ink">{product.name}</p>
+                                <p className="mt-0.5 text-xs text-muted">
+                                  Added {formatDate(product.createdAt)}
+                                  {product.sku ? ` · SKU ${product.sku}` : ''}
+                                </p>
+                                {productImages.length > 1 ? (
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {productImages.map((src, index) => {
+                                      const isPrimary = product.primaryImage === src
+                                      const busyKey = `${product.id}:${src}`
+                                      return (
+                                        <span
+                                          key={`${src}-${index}`}
+                                          className={cn(
+                                            'group relative inline-flex h-9 w-9 overflow-hidden rounded-lg border',
+                                            isPrimary
+                                              ? 'border-bronze ring-1 ring-bronze/40'
+                                              : 'border-line',
+                                          )}
+                                          title={isPrimary ? 'Primary image' : 'Set as primary image'}
+                                        >
+                                          <img
+                                            src={src}
+                                            alt=""
+                                            className="h-full w-full object-cover"
+                                            loading="lazy"
+                                          />
+                                          {!isPrimary ? (
+                                            <button
+                                              type="button"
+                                              aria-label={`Set ${product.name} image ${index + 1} as primary`}
+                                              title="Set as primary"
+                                              onClick={() =>
+                                                handleSetPrimaryProductImage(product, src)
+                                              }
+                                              disabled={
+                                                imageBusyId !== null && imageBusyId === busyKey
+                                              }
+                                              className="absolute inset-0 flex items-center justify-center bg-ink/55 text-[0.68rem] font-semibold text-white opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
+                                            >
+                                              ★
+                                            </button>
+                                          ) : null}
+                                          <button
+                                            type="button"
+                                            aria-label={`Remove image ${index + 1} from ${product.name}`}
+                                            title="Remove image"
+                                            onClick={() => handleRemoveProductImage(product, src)}
+                                            disabled={imageBusyId === busyKey}
+                                            className="absolute right-0 top-0 z-10 flex h-4 w-4 items-center justify-center rounded-bl-md bg-red-600 text-[0.65rem] font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                                          >
+                                            ×
+                                          </button>
+                                        </span>
+                                      )
+                                    })}
+                                  </div>
+                                ) : null}
+                                {productImages.length > 0 && productImages.length <= 1 ? (
+                                  <p className="mt-1.5 text-[0.68rem] text-muted">
+                                    {productImages.length} image
+                                  </p>
+                                ) : null}
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                  {!atImageLimit ? (
+                                    <label
+                                      className={cn(
+                                        'inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-[0.68rem] font-semibold text-ink/70 transition-colors hover:border-bronze/50 hover:bg-bronze-soft/40 hover:text-bronze-dark',
+                                        addingImages && 'pointer-events-none opacity-60',
+                                      )}
+                                      title="Add more images to this product"
+                                    >
+                                      {addingImages ? (
+                                        <>
+                                          <Loader2
+                                            className="h-3 w-3 animate-spin"
+                                            aria-hidden="true"
+                                          />
+                                          Uploading…
+                                        </>
+                                      ) : (
+                                        <>＋ Add image</>
+                                      )}
+                                      <input
+                                        type="file"
+                                        accept={ACCEPT_IMAGES_ATTR}
+                                        multiple
+                                        className="sr-only"
+                                        disabled={addingImages}
+                                        onChange={(event) =>
+                                          handleAddProductImages(product, event)
+                                        }
+                                      />
+                                    </label>
+                                  ) : (
+                                    <span className="text-[0.68rem] text-muted">
+                                      {MAX_IMAGES}/{MAX_IMAGES} images
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 text-sm text-ink/70">{product.category}</td>
+                          <td className="px-4 py-4 text-sm text-ink">
+                            {formatPrice(product.price, 'NPR')}
+                            {product.compareAtPrice ? (
+                              <span className="ml-1.5 block text-xs text-muted line-through sm:inline">
+                                {formatPrice(product.compareAtPrice, 'NPR')}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-4">
+                            <span
+                              className={cn(
+                                'inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[0.68rem] font-semibold',
+                                product.stock === 0
+                                  ? 'bg-red-50 text-red-700'
+                                  : product.stock <= 5
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-emerald-50 text-emerald-700',
+                              )}
+                            >
+                              {product.stock === 0 ? 'Out of stock' : `${product.stock} in stock`}
+                            </span>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.68rem] font-semibold',
+                                product.isActive === false
+                                  ? 'bg-red-50 text-red-700'
+                                  : 'bg-emerald-50 text-emerald-700',
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  'h-1.5 w-1.5 rounded-full',
+                                  product.isActive === false ? 'bg-red-500' : 'bg-emerald-500',
+                                )}
+                                aria-hidden="true"
+                              />
+                              {product.isActive === false ? 'Inactive' : 'Active'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-4 text-sm text-ink/70">{product.soldCount}</td>
+                          <td className="px-4 py-4">
+                            {confirmDeleteId === product.id ? (
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                <span className="text-xs font-medium text-red-700">
+                                  Delete this product?
+                                </span>
                                 <Button
                                   size="sm"
-                                  variant="bronze"
-                                  onClick={() => saveStockEdit(product)}
+                                  variant="danger"
+                                  onClick={() => handleDelete(product)}
+                                  disabled={deletingId === product.id}
                                 >
-                                  Save
+                                  {deletingId === product.id ? 'Deleting…' : 'Confirm'}
                                 </Button>
-                                <Button size="sm" variant="ghost" onClick={cancelStockEdit}>
-                                  Cancel
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                >
+                                  No
                                 </Button>
-                              </span>
+                              </div>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => startStockEdit(product)}
-                                aria-label={`Update stock for ${product.name}`}
-                                title="Update stock"
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink/70 hover:bg-ink/5 hover:text-ink"
-                              >
-                                <Package className="h-4 w-4" aria-hidden="true" />
-                              </button>
+                              <div className="flex items-center justify-end gap-1">
+                                {stockEditId === product.id ? (
+                                  <span className="flex items-center gap-1.5">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="1"
+                                      value={stockEditValue}
+                                      onChange={(event) => setStockEditValue(event.target.value)}
+                                      aria-label={`Update stock for ${product.name}`}
+                                      className="h-9 w-20 rounded-xl border border-line bg-paper px-2.5 text-sm text-ink focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15"
+                                    />
+                                    <Button
+                                      size="sm"
+                                      variant="bronze"
+                                      onClick={() => saveStockEdit(product)}
+                                    >
+                                      Save
+                                    </Button>
+                                    <Button size="sm" variant="ghost" onClick={cancelStockEdit}>
+                                      Cancel
+                                    </Button>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => startStockEdit(product)}
+                                    aria-label={`Update stock for ${product.name}`}
+                                    title="Update stock"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-cream hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50"
+                                  >
+                                    <Package className="h-4 w-4" aria-hidden="true" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => toggleActive(product)}
+                                  aria-label={
+                                    product.isActive !== false
+                                      ? `Deactivate ${product.name}`
+                                      : `Activate ${product.name}`
+                                  }
+                                  title={
+                                    product.isActive !== false
+                                      ? 'Deactivate (hide from storefront)'
+                                      : 'Activate (show on storefront)'
+                                  }
+                                  className={cn(
+                                    'inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50',
+                                    product.isActive !== false
+                                      ? 'text-ink/70 hover:text-ink'
+                                      : 'text-amber-600 hover:text-amber-700',
+                                  )}
+                                >
+                                  {product.isActive !== false ? (
+                                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                                  ) : (
+                                    <Eye className="h-4 w-4" aria-hidden="true" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditForm(product)}
+                                  aria-label={`Edit ${product.name}`}
+                                  title="Edit product"
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-cream hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50"
+                                >
+                                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(product.id)}
+                                  aria-label={`Delete ${product.name}`}
+                                  title="Delete product"
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              </div>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => toggleActive(product)}
-                              aria-label={
-                                product.isActive !== false
-                                  ? `Deactivate ${product.name}`
-                                  : `Activate ${product.name}`
-                              }
-                              title={
-                                product.isActive !== false
-                                  ? 'Deactivate (hide from storefront)'
-                                  : 'Activate (show on storefront)'
-                              }
-                              className={cn(
-                                'inline-flex h-9 w-9 items-center justify-center rounded-full hover:bg-ink/5',
-                                product.isActive !== false
-                                  ? 'text-ink/70 hover:text-ink'
-                                  : 'text-amber-600 hover:text-amber-700',
-                              )}
-                            >
-                              {product.isActive !== false ? (
-                                <EyeOff className="h-4 w-4" aria-hidden="true" />
-                              ) : (
-                                <Eye className="h-4 w-4" aria-hidden="true" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditForm(product)}
-                              aria-label={`Edit ${product.name}`}
-                              title="Edit product"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink/70 hover:bg-ink/5 hover:text-ink"
-                            >
-                              <Pencil className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(product.id)}
-                              aria-label={`Delete ${product.name}`}
-                              title="Delete product"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
 
-      <div className="mt-14">
-        <SectionHeading
+      {/* Order Management */}
+      <div className="mt-16 border-t border-line pt-14">
+        <PanelHeading
           eyebrow="Fulfilment"
           title="Order Management"
           description="View all customer orders, search by order ID or customer, filter by status, and update delivery progress."
@@ -1673,16 +1883,16 @@ export default function AdminPage() {
                 }}
                 aria-pressed={active}
                 className={cn(
-                  'rounded-xl border px-4 py-3 text-left transition-colors',
+                  'rounded-2xl border px-4 py-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50',
                   active
-                    ? 'border-bronze bg-bronze-soft/60'
-                    : 'border-line bg-paper hover:border-ink/25',
+                    ? 'border-bronze bg-bronze-soft/60 shadow-[0_10px_24px_-18px_rgba(176,133,76,0.9)]'
+                    : 'border-line bg-paper hover:border-ink/25 hover:shadow-soft',
                 )}
               >
-                <span className="block text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted">
+                <span className="block text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
                   {card.label}
                 </span>
-                <span className="mt-1 block font-display text-2xl text-ink">
+                <span className="mt-1.5 block font-display text-2xl text-ink">
                   {orderStats ? card.value : '—'}
                 </span>
               </button>
@@ -1703,8 +1913,8 @@ export default function AdminPage() {
             />
           ) : (
             <>
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="relative w-full lg:max-w-sm">
+              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="relative w-full xl:max-w-sm">
                   <Search
                     className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
                     aria-hidden="true"
@@ -1721,7 +1931,7 @@ export default function AdminPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <label
                     htmlFor="admin-order-status-filter"
-                    className="text-xs font-semibold uppercase tracking-[0.14em] text-muted"
+                    className="text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-muted"
                   >
                     Status
                   </label>
@@ -1732,7 +1942,7 @@ export default function AdminPage() {
                       setOrderStatusFilter(event.target.value)
                       setOrderPage(1)
                     }}
-                    className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
+                    className={selectClass}
                   >
                     <option value="all">All statuses</option>
                     {ORDER_STATUSES.map((status) => (
@@ -1743,7 +1953,7 @@ export default function AdminPage() {
                   </select>
                   <label
                     htmlFor="admin-order-sort"
-                    className="ml-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted"
+                    className="ml-1 text-[0.64rem] font-semibold uppercase tracking-[0.14em] text-muted"
                   >
                     Sort
                   </label>
@@ -1754,7 +1964,7 @@ export default function AdminPage() {
                       setOrderSort(event.target.value)
                       setOrderPage(1)
                     }}
-                    className="h-11 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
+                    className={selectClass}
                   >
                     {ORDER_SORT_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -1769,7 +1979,7 @@ export default function AdminPage() {
                       loadOrderStats()
                     }}
                     disabled={orderLoading}
-                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-paper px-3.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-60"
+                    className="inline-flex h-12 items-center gap-1.5 rounded-full border border-line bg-paper px-4 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ink/70 transition-colors hover:border-ink/40 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50 disabled:opacity-60"
                   >
                     <RefreshCw
                       className={cn('h-3.5 w-3.5', orderLoading && 'animate-spin')}
@@ -1793,7 +2003,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={clearOrderFilters}
-                    className="font-semibold text-bronze hover:underline"
+                    className="font-semibold text-bronze-dark underline-offset-4 hover:underline"
                   >
                     Clear filters
                   </button>
@@ -1814,154 +2024,169 @@ export default function AdminPage() {
                   />
                 </div>
               ) : (
-                <div className="mt-4 overflow-x-auto rounded-xl border border-line bg-paper">
-                  <table className="w-full min-w-[1220px] text-left">
-                    <thead>
-                      <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-[0.14em] text-muted">
-                        <th className="px-4 py-3 font-semibold">Order ID</th>
-                        <th className="px-4 py-3 font-semibold">Customer Name</th>
-                        <th className="px-4 py-3 font-semibold">Customer Email</th>
-                        <th className="px-4 py-3 font-semibold">Phone</th>
-                        <th className="px-4 py-3 font-semibold">Order Date</th>
-                        <th className="px-4 py-3 text-center font-semibold">Products</th>
-                        <th className="px-4 py-3 text-right font-semibold">Total Amount</th>
-                        <th className="px-4 py-3 font-semibold">Payment Method</th>
-                        <th className="px-4 py-3 font-semibold">Order Status</th>
-                        <th className="px-4 py-3 font-semibold">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line">
-                      {orders.map((order) => {
-                        const busy = updatingOrderId === order._id
-                        const customerName =
-                          order.customerDetails?.name ??
-                          order.shippingAddress?.name ??
-                          order.user?.name ??
-                          '—'
-                        const customerEmail =
-                          order.customerDetails?.email ??
-                          order.shippingAddress?.email ??
-                          order.user?.email ??
-                          '—'
-                        const customerPhone =
-                          order.customerDetails?.phone ?? order.shippingAddress?.phone ?? '—'
-                        const productCount = (order.items ?? []).reduce(
-                          (sum, item) => sum + (Number(item.quantity) || 0),
-                          0,
-                        )
-                        const displayId = orderDisplayId(order)
-                        return (
-                          <tr key={order._id} className="align-top hover:bg-ink/[0.02]">
-                            <td className="px-4 py-3 text-sm">
-                              <span className="block break-all font-mono text-xs font-semibold text-ink">
-                                {displayId}
-                              </span>
-                              <span className="mt-0.5 block font-mono text-[0.62rem] text-muted/80">
-                                {order._id}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-sm font-medium text-ink">{customerName}</td>
-                            <td className="max-w-[200px] break-all px-4 py-3 text-sm text-ink/70">
-                              {customerEmail}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-sm text-ink/70">
-                              {customerPhone}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-sm text-ink/70">
-                              {formatOrderDateTime(order.createdAt)}
-                            </td>
-                            <td className="px-4 py-3 text-center text-sm text-ink/70">
-                              <span className="font-semibold text-ink">{productCount}</span>
-                              <span className="block text-[0.68rem] text-muted">
-                                {(order.items ?? []).length}{' '}
-                                {(order.items ?? []).length === 1 ? 'line' : 'lines'}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-semibold text-ink">
-                              {formatPrice(order.total, 'NPR')}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-ink/70">
-                              {paymentMethodLabel(order.paymentMethod)}
-                              <span
-                                className={cn(
-                                  'mt-1 block w-fit rounded-full px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
-                                  PAYMENT_STATUS_STYLES[order.paymentStatus ?? 'pending'] ??
-                                    PAYMENT_STATUS_STYLES.pending,
-                                )}
-                              >
-                                {paymentStatusLabel(order.paymentStatus)}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={cn(
-                                  'mb-1.5 inline-flex rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
-                                  STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
-                                )}
-                              >
-                                {statusLabel(order.status)}
-                              </span>
-                              <label className="sr-only" htmlFor={`status-${order._id}`}>
-                                Change status for order {displayId}
-                              </label>
-                              <select
-                                id={`status-${order._id}`}
-                                value={order.status}
-                                onChange={(event) => requestOrderStatus(order, event.target.value)}
-                                disabled={busy}
-                                title="Change order status"
-                                className="block h-9 w-full min-w-[170px] rounded-lg border border-line bg-paper px-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30 disabled:opacity-60"
-                              >
-                                {ORDER_STATUSES.map((status) => (
-                                  <option key={status} value={status}>
-                                    {status === order.status
-                                      ? `${statusLabel(status)} (current)`
-                                      : statusLabel(status)}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex flex-col gap-2">
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() => openOrderDetails(order)}
-                                  aria-label={`View details for order ${displayId}`}
+                <div className="mt-4 overflow-hidden rounded-[1.75rem] border border-line bg-paper shadow-soft">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[1220px] text-left">
+                      <thead>
+                        <tr className={tableHeadRow}>
+                          <th className={thClass}>Order ID</th>
+                          <th className={thClass}>Customer Name</th>
+                          <th className={thClass}>Customer Email</th>
+                          <th className={thClass}>Phone</th>
+                          <th className={thClass}>Order Date</th>
+                          <th className="px-4 py-3.5 text-center font-semibold">Products</th>
+                          <th className="px-4 py-3.5 text-right font-semibold">Total Amount</th>
+                          <th className={thClass}>Payment Method</th>
+                          <th className={thClass}>Order Status</th>
+                          <th className={thClass}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {orders.map((order) => {
+                          const busy = updatingOrderId === order._id
+                          const customerName =
+                            order.customerDetails?.name ??
+                            order.shippingAddress?.name ??
+                            order.user?.name ??
+                            '—'
+                          const customerEmail =
+                            order.customerDetails?.email ??
+                            order.shippingAddress?.email ??
+                            order.user?.email ??
+                            '—'
+                          const customerPhone =
+                            order.customerDetails?.phone ?? order.shippingAddress?.phone ?? '—'
+                          const productCount = (order.items ?? []).reduce(
+                            (sum, item) => sum + (Number(item.quantity) || 0),
+                            0,
+                          )
+                          const displayId = orderDisplayId(order)
+                          return (
+                            <tr
+                              key={order._id}
+                              className="align-top transition-colors hover:bg-cream/50"
+                            >
+                              <td className="px-4 py-4 text-sm">
+                                <span className="block break-all font-mono text-xs font-semibold text-ink">
+                                  {displayId}
+                                </span>
+                                <span className="mt-0.5 block font-mono text-[0.62rem] text-muted/80">
+                                  {order._id}
+                                </span>
+                              </td>
+                              <td className="px-4 py-4 text-sm font-medium text-ink">
+                                {customerName}
+                              </td>
+                              <td className="max-w-[200px] break-all px-4 py-4 text-sm text-ink/70">
+                                {customerEmail}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-4 text-sm text-ink/70">
+                                {customerPhone}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-4 text-sm text-ink/70">
+                                {formatOrderDateTime(order.createdAt)}
+                              </td>
+                              <td className="px-4 py-4 text-center text-sm text-ink/70">
+                                <span className="font-semibold text-ink">{productCount}</span>
+                                <span className="block text-[0.68rem] text-muted">
+                                  {(order.items ?? []).length}{' '}
+                                  {(order.items ?? []).length === 1 ? 'line' : 'lines'}
+                                </span>
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-4 text-right text-sm font-semibold text-ink">
+                                {formatPrice(order.total, 'NPR')}
+                              </td>
+                              <td className="px-4 py-4 text-xs text-ink/70">
+                                {paymentMethodLabel(order.paymentMethod)}
+                                <span
+                                  className={cn(
+                                    'mt-1 block w-fit rounded-full px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
+                                    PAYMENT_STATUS_STYLES[order.paymentStatus ?? 'pending'] ??
+                                      PAYMENT_STATUS_STYLES.pending,
+                                  )}
                                 >
-                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View Details
-                                </Button>
-                                {order.status === 'pending' ? (
+                                  {paymentStatusLabel(order.paymentStatus)}
+                                </span>
+                              </td>
+                              <td className="px-4 py-4">
+                                <span
+                                  className={cn(
+                                    'mb-1.5 inline-flex rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
+                                    STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
+                                  )}
+                                >
+                                  {statusLabel(order.status)}
+                                </span>
+                                <label className="sr-only" htmlFor={`status-${order._id}`}>
+                                  Change status for order {displayId}
+                                </label>
+                                <select
+                                  id={`status-${order._id}`}
+                                  value={order.status}
+                                  onChange={(event) =>
+                                    requestOrderStatus(order, event.target.value)
+                                  }
+                                  disabled={busy}
+                                  title="Change order status"
+                                  className={cn(selectSmClass, 'block w-full min-w-[170px]')}
+                                >
+                                  {ORDER_STATUSES.map((status) => (
+                                    <option key={status} value={status}>
+                                      {status === order.status
+                                        ? `${statusLabel(status)} (current)`
+                                        : statusLabel(status)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="px-4 py-4">
+                                <div className="flex flex-col gap-2">
                                   <Button
                                     type="button"
+                                    variant="secondary"
                                     size="sm"
-                                    onClick={() => requestOrderStatus(order, 'confirmed')}
-                                    disabled={busy}
-                                    aria-label={`Confirm order ${displayId}`}
+                                    onClick={() => openOrderDetails(order)}
+                                    aria-label={`View details for order ${displayId}`}
                                   >
-                                    {busy ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                    ) : (
-                                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                    )}
-                                    Confirm
+                                    <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View Details
                                   </Button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+                                  {order.status === 'pending' ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={() => requestOrderStatus(order, 'confirmed')}
+                                      disabled={busy}
+                                      aria-label={`Confirm order ${displayId}`}
+                                    >
+                                      {busy ? (
+                                        <Loader2
+                                          className="h-3.5 w-3.5 animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      )}
+                                      Confirm
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
 
               {orderTotal > 0 ? (
-                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2 text-xs text-muted">
-                    <label htmlFor="admin-order-page-size" className="font-semibold uppercase tracking-[0.12em]">
+                    <label
+                      htmlFor="admin-order-page-size"
+                      className="font-semibold uppercase tracking-[0.12em]"
+                    >
                       Rows per page
                     </label>
                     <select
@@ -1971,7 +2196,7 @@ export default function AdminPage() {
                         setOrderLimit(Number(event.target.value))
                         setOrderPage(1)
                       }}
-                      className="h-9 rounded-lg border border-line bg-paper px-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
+                      className={selectSmClass}
                     >
                       {ORDER_PAGE_SIZES.map((size) => (
                         <option key={size} value={size}>
@@ -1980,13 +2205,13 @@ export default function AdminPage() {
                       ))}
                     </select>
                   </div>
-                  <nav className="flex items-center gap-1" aria-label="Order pages">
+                  <nav className="flex items-center gap-1.5" aria-label="Order pages">
                     <button
                       type="button"
                       onClick={() => setOrderPage((page) => Math.max(1, page - 1))}
                       disabled={orderPage <= 1 || orderLoading}
                       aria-label="Previous page"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-40"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-paper text-ink/70 transition-colors hover:border-ink/40 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50 disabled:opacity-40"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -1998,7 +2223,7 @@ export default function AdminPage() {
                         disabled={orderLoading}
                         aria-current={page === orderPage ? 'page' : undefined}
                         className={cn(
-                          'inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-sm font-medium transition-colors disabled:opacity-60',
+                          'inline-flex h-9 min-w-9 items-center justify-center rounded-xl border px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50 disabled:opacity-60',
                           page === orderPage
                             ? 'border-bronze bg-bronze text-white'
                             : 'border-line bg-paper text-ink/70 hover:border-ink/40 hover:text-ink',
@@ -2012,7 +2237,7 @@ export default function AdminPage() {
                       onClick={() => setOrderPage((page) => Math.min(orderPages, page + 1))}
                       disabled={orderPage >= orderPages || orderLoading}
                       aria-label="Next page"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink/70 transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-40"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-paper text-ink/70 transition-colors hover:border-ink/40 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50 disabled:opacity-40"
                     >
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -2024,378 +2249,399 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {viewOrder ? (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/45 p-4 py-10 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="order-modal-title"
-        >
-          <div className="relative w-full max-w-3xl rounded-2xl border border-line bg-paper p-6 shadow-2xl sm:p-8">
-            <button
-              type="button"
-              onClick={() => setViewOrder(null)}
-              aria-label="Close order details"
-              className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
 
-            <div className="flex flex-wrap items-start justify-between gap-3 pr-10">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-bronze-dark">
-                  Order details
-                </p>
-                <h2 id="order-modal-title" className="mt-1 break-all font-display text-2xl text-ink">
-                  Order {orderDisplayId(viewOrder)}
-                </h2>
-                <p className="mt-1 text-xs text-muted">
-                  Placed {formatOrderDateTime(viewOrder.createdAt)}
-                  {viewOrderLoading ? ' · Loading full details…' : ''}
-                </p>
-                <p className="mt-0.5 break-all font-mono text-[0.68rem] text-muted/80">
-                  {viewOrder._id}
-                </p>
-              </div>
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-wider',
-                  STATUS_STYLES[viewOrder.status] ?? STATUS_STYLES.pending,
-                )}
+        {viewOrder ? (
+          <div
+            className="animate-fade-in fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/50 p-4 py-10 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-modal-title"
+          >
+            <div className="animate-scale-in relative w-full max-w-3xl rounded-[1.75rem] border border-line bg-paper p-6 shadow-lift sm:p-8">
+              <button
+                type="button"
+                onClick={() => setViewOrder(null)}
+                aria-label="Close order details"
+                className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-paper text-muted transition-colors hover:border-ink/30 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50"
               >
-                {viewOrder.status === 'delivered' ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : null}
-                {viewOrder.status === 'cancelled' ? (
-                  <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : null}
-                {statusLabel(viewOrder.status)}
-              </span>
-            </div>
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
 
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-line bg-canvas/50 p-4 text-sm">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                  Customer details
-                </p>
-                <p className="mt-2 font-medium text-ink">
-                  {viewOrder.customerDetails?.name ??
-                    viewOrder.user?.name ??
-                    viewOrder.shippingAddress?.name ??
-                    '—'}
-                </p>
-                <p className="break-all text-xs text-muted">
-                  {viewOrder.customerDetails?.email ??
-                    viewOrder.user?.email ??
-                    viewOrder.shippingAddress?.email ??
-                    ''}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-muted">
-                  Phone:{' '}
-                  <span className="font-medium text-ink/80">
-                    {viewOrder.customerDetails?.phone ?? viewOrder.shippingAddress?.phone ?? '—'}
-                  </span>
-                  {(viewOrder.customerDetails?.altPhone ?? viewOrder.shippingAddress?.altPhone) ? (
-                    <span className="block">
-                      Alternative phone:{' '}
-                      {viewOrder.customerDetails?.altPhone ?? viewOrder.shippingAddress?.altPhone}
-                    </span>
+              <div className="flex flex-wrap items-start justify-between gap-3 pr-12">
+                <div>
+                  <span className="eyebrow">Order details</span>
+                  <h2
+                    id="order-modal-title"
+                    className="mt-2.5 break-all font-display text-2xl tracking-tight text-ink sm:text-3xl"
+                  >
+                    Order {orderDisplayId(viewOrder)}
+                  </h2>
+                  <p className="mt-1.5 text-xs text-muted">
+                    Placed {formatOrderDateTime(viewOrder.createdAt)}
+                    {viewOrderLoading ? ' · Loading full details…' : ''}
+                  </p>
+                  <p className="mt-0.5 break-all font-mono text-[0.68rem] text-muted/80">
+                    {viewOrder._id}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.68rem] font-semibold uppercase tracking-wider',
+                    STATUS_STYLES[viewOrder.status] ?? STATUS_STYLES.pending,
+                  )}
+                >
+                  {viewOrder.status === 'delivered' ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : null}
-                </p>
-                {viewOrder.shippingAddress ? (
-                  <div className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-ink/75">
-                    <span className="block font-semibold uppercase tracking-[0.12em] text-muted">
-                      Shipping address
+                  {viewOrder.status === 'cancelled' ? (
+                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : null}
+                  {statusLabel(viewOrder.status)}
+                </span>
+              </div>
+
+              <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl border border-line bg-cream/60 p-5 text-sm">
+                  <p className="text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-muted">
+                    Customer details
+                  </p>
+                  <p className="mt-2 font-medium text-ink">
+                    {viewOrder.customerDetails?.name ??
+                      viewOrder.user?.name ??
+                      viewOrder.shippingAddress?.name ??
+                      '—'}
+                  </p>
+                  <p className="break-all text-xs text-muted">
+                    {viewOrder.customerDetails?.email ??
+                      viewOrder.user?.email ??
+                      viewOrder.shippingAddress?.email ??
+                      ''}
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-muted">
+                    Phone:{' '}
+                    <span className="font-medium text-ink/80">
+                      {viewOrder.customerDetails?.phone ??
+                        viewOrder.shippingAddress?.phone ??
+                        '—'}
                     </span>
-                    <span className="mt-1 block">{viewOrder.shippingAddress.address}</span>
-                    <span className="block">
-                      {[
-                        viewOrder.shippingAddress.city,
-                        viewOrder.shippingAddress.district,
-                        viewOrder.shippingAddress.province,
-                        viewOrder.shippingAddress.country || 'Nepal',
-                      ]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </span>
-                    {viewOrder.shippingAddress.landmark ? (
-                      <span className="mt-1 block text-muted">
-                        Landmark: {viewOrder.shippingAddress.landmark}
+                    {viewOrder.customerDetails?.altPhone ??
+                    viewOrder.shippingAddress?.altPhone ? (
+                      <span className="block">
+                        Alternative phone:{' '}
+                        {viewOrder.customerDetails?.altPhone ??
+                          viewOrder.shippingAddress?.altPhone}
                       </span>
                     ) : null}
-                  </div>
-                ) : null}
-                {viewOrder.shippingAddress?.instructions ? (
-                  <p className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs leading-relaxed text-ink/75">
-                    <span className="block font-semibold text-ink/70">Delivery instructions</span>
-                    {viewOrder.shippingAddress.instructions}
                   </p>
-                ) : null}
-              </div>
-
-              <div className="rounded-xl border border-line bg-canvas/50 p-4 text-sm">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                  Payment &amp; status
-                </p>
-                <p className="mt-2 font-medium text-ink">
-                  {paymentMethodLabel(viewOrder.paymentMethod)}
-                </p>
-                <p className="mt-1 flex items-center gap-2 text-xs text-muted">
-                  Payment:
-                  <span
-                    className={cn(
-                      'inline-flex rounded-full px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
-                      PAYMENT_STATUS_STYLES[viewOrder.paymentStatus ?? 'pending'] ??
-                        PAYMENT_STATUS_STYLES.pending,
-                    )}
-                  >
-                    {paymentStatusLabel(viewOrder.paymentStatus)}
-                  </span>
-                </p>
-
-                <label
-                  htmlFor="order-modal-note"
-                  className="mt-4 block text-xs font-semibold uppercase tracking-[0.14em] text-muted"
-                >
-                  Status note <span className="font-normal normal-case tracking-normal">(optional)</span>
-                </label>
-                <textarea
-                  id="order-modal-note"
-                  rows={2}
-                  maxLength={500}
-                  value={statusNote}
-                  onChange={(event) => setStatusNote(event.target.value)}
-                  placeholder="Optional note shown in the order history"
-                  disabled={updatingOrderId === viewOrder._id}
-                  className="mt-1.5 w-full resize-y rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:ring-2 focus:ring-bronze/30 disabled:opacity-60"
-                />
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {viewOrderStatusOptions.map((status) => {
-                    const busy = updatingOrderId === viewOrder._id
-                    const isCancel = status === 'cancelled'
-                    return (
-                      <button
-                        key={status}
-                        type="button"
-                        onClick={() => requestOrderStatus(viewOrder, status, statusNote)}
-                        disabled={busy}
-                        className={cn(
-                          'inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-                          isCancel
-                            ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400'
-                            : 'bg-ink text-paper hover:bg-ink/90 focus-visible:ring-bronze',
-                        )}
-                      >
-                        {busy ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                        ) : isCancel ? (
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {ORDER_STATUS_ACTIONS[status] ?? `Mark as ${statusLabel(status)}`}
-                      </button>
-                    )
-                  })}
+                  {viewOrder.shippingAddress ? (
+                    <div className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-ink/75">
+                      <span className="block font-semibold uppercase tracking-[0.12em] text-muted">
+                        Shipping address
+                      </span>
+                      <span className="mt-1 block">{viewOrder.shippingAddress.address}</span>
+                      <span className="block">
+                        {[
+                          viewOrder.shippingAddress.city,
+                          viewOrder.shippingAddress.district,
+                          viewOrder.shippingAddress.province,
+                          viewOrder.shippingAddress.country || 'Nepal',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </span>
+                      {viewOrder.shippingAddress.landmark ? (
+                        <span className="mt-1 block text-muted">
+                          Landmark: {viewOrder.shippingAddress.landmark}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {viewOrder.shippingAddress?.instructions ? (
+                    <p className="mt-2 rounded-xl bg-paper px-3 py-2 text-xs leading-relaxed text-ink/75">
+                      <span className="block font-semibold text-ink/70">
+                        Delivery instructions
+                      </span>
+                      {viewOrder.shippingAddress.instructions}
+                    </p>
+                  ) : null}
                 </div>
-                {updatingOrderId === viewOrder._id ? (
-                  <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Updating
-                    status…
+
+                <div className="rounded-2xl border border-line bg-cream/60 p-5 text-sm">
+                  <p className="text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-muted">
+                    Payment &amp; status
                   </p>
-                ) : (
-                  <p className="mt-2 text-[0.7rem] leading-relaxed text-muted">
-                    {viewOrder.status === 'cancelled'
-                      ? 'This order is cancelled. Choosing any other status reopens it and reserves its items from stock again.'
-                      : 'All statuses are available. Cancelling returns items to stock. Changes are saved to MongoDB and appear automatically in the customer’s My Orders page.'}
+                  <p className="mt-2 font-medium text-ink">
+                    {paymentMethodLabel(viewOrder.paymentMethod)}
                   </p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-5 rounded-xl border border-line">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-line bg-canvas/60 text-xs uppercase tracking-[0.14em] text-muted">
-                      <th className="px-4 py-2.5 font-semibold">Product</th>
-                      <th className="px-4 py-2.5 text-center font-semibold">Qty</th>
-                      <th className="px-4 py-2.5 text-right font-semibold">Unit price</th>
-                      <th className="px-4 py-2.5 text-right font-semibold">Line total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {(viewOrder.items ?? []).map((item, index) => (
-                      <tr key={`${item.product}-${index}`}>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            {item.image ? (
-                              <img
-                                src={item.image}
-                                alt=""
-                                className="h-11 w-10 shrink-0 rounded-md object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <span className="flex h-11 w-10 shrink-0 items-center justify-center rounded-md bg-canvas">
-                                <Package className="h-4 w-4 text-muted" aria-hidden="true" />
-                              </span>
-                            )}
-                            <div className="min-w-0">
-                              <span className="block font-medium text-ink">{item.name}</span>
-                              {item.selectedSize || item.selectedColor ? (
-                                <span className="block text-xs text-muted">
-                                  {[
-                                    item.selectedSize ? `Size: ${item.selectedSize}` : '',
-                                    item.selectedColor ? `Colour: ${item.selectedColor}` : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-center text-ink/70">{item.quantity}</td>
-                        <td className="px-4 py-3 text-right text-ink/70">
-                          {formatPrice(item.price, 'NPR')}
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium text-ink">
-                          {formatPrice(item.price * item.quantity, 'NPR')}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <dl className="space-y-2 border-t border-line p-4 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-muted">Subtotal</dt>
-                  <dd className="font-medium text-ink">{formatPrice(viewOrder.subtotal, 'NPR')}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted">Shipping cost</dt>
-                  <dd className="font-medium text-ink">
-                    {Number(viewOrder.shippingFee ?? viewOrder.shippingCost) === 0
-                      ? 'Free'
-                      : formatPrice(viewOrder.shippingFee ?? viewOrder.shippingCost, 'NPR')}
-                  </dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-muted">Discount</dt>
-                  <dd className="font-medium text-ink">
-                    {Number(viewOrder.discount) > 0
-                      ? `− ${formatPrice(viewOrder.discount, 'NPR')}`
-                      : '—'}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-t border-line pt-2 text-base">
-                  <dt className="font-semibold text-ink">Grand Total</dt>
-                  <dd className="font-semibold text-ink">
-                    {formatPrice(viewOrder.total ?? viewOrder.totalAmount, 'NPR')}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <div className="mt-5 rounded-xl border border-line p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-                Status history
-              </p>
-              <ol className="mt-3 space-y-3">
-                {getStatusHistory(viewOrder).map((entry, index) => (
-                  <li key={`${entry.status}-${index}`} className="flex items-start gap-3 text-sm">
+                  <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+                    Payment:
                     <span
-                      aria-hidden="true"
                       className={cn(
-                        'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full',
-                        entry.status === 'cancelled' ? 'bg-red-500' : 'bg-bronze',
+                        'inline-flex rounded-full px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-wider',
+                        PAYMENT_STATUS_STYLES[viewOrder.paymentStatus ?? 'pending'] ??
+                          PAYMENT_STATUS_STYLES.pending,
                       )}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                        <p className="font-medium text-ink">{statusLabel(entry.status)}</p>
-                        <p className="text-xs text-muted">
-                          {formatOrderDateTime(entry.updatedAt)}
+                    >
+                      {paymentStatusLabel(viewOrder.paymentStatus)}
+                    </span>
+                  </p>
+
+                  <label
+                    htmlFor="order-modal-note"
+                    className="mt-4 block text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                  >
+                    Status note{' '}
+                    <span className="font-normal normal-case tracking-normal">(optional)</span>
+                  </label>
+                  <textarea
+                    id="order-modal-note"
+                    rows={2}
+                    maxLength={500}
+                    value={statusNote}
+                    onChange={(event) => setStatusNote(event.target.value)}
+                    placeholder="Optional note shown in the order history"
+                    disabled={updatingOrderId === viewOrder._id}
+                    className="mt-1.5 w-full resize-y rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm text-ink shadow-[inset_0_1px_2px_rgba(22,19,15,0.03)] placeholder:text-muted/60 transition-all duration-200 focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15 disabled:opacity-60"
+                  />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {viewOrderStatusOptions.map((status) => {
+                      const busy = updatingOrderId === viewOrder._id
+                      const isCancel = status === 'cancelled'
+                      return (
+                        <Button
+                          key={status}
+                          type="button"
+                          size="sm"
+                          variant={isCancel ? 'danger' : 'primary'}
+                          onClick={() => requestOrderStatus(viewOrder, status, statusNote)}
+                          disabled={busy}
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : isCancel ? (
+                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {ORDER_STATUS_ACTIONS[status] ?? `Mark as ${statusLabel(status)}`}
+                        </Button>
+                      )
+                    })}
+                  </div>
+                  {updatingOrderId === viewOrder._id ? (
+                    <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> Updating
+                      status…
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-[0.7rem] leading-relaxed text-muted">
+                      {viewOrder.status === 'cancelled'
+                        ? 'This order is cancelled. Choosing any other status reopens it and reserves its items from stock again.'
+                        : 'All statuses are available. Cancelling returns items to stock. Changes are saved to MongoDB and appear automatically in the customer’s My Orders page.'}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-5 overflow-hidden rounded-2xl border border-line">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[520px] text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-line bg-cream/70 text-[0.64rem] uppercase tracking-[0.14em] text-muted">
+                        <th className="px-4 py-3 font-semibold">Product</th>
+                        <th className="px-4 py-3 text-center font-semibold">Qty</th>
+                        <th className="px-4 py-3 text-right font-semibold">Unit price</th>
+                        <th className="px-4 py-3 text-right font-semibold">Line total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {(viewOrder.items ?? []).map((item, index) => (
+                        <tr key={`${item.product}-${index}`}>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              {item.image ? (
+                                <img
+                                  src={item.image}
+                                  alt=""
+                                  className="h-11 w-10 shrink-0 rounded-lg border border-line object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <span className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg bg-canvas">
+                                  <Package className="h-4 w-4 text-muted" aria-hidden="true" />
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <span className="block font-medium text-ink">{item.name}</span>
+                                {item.selectedSize || item.selectedColor ? (
+                                  <span className="block text-xs text-muted">
+                                    {[
+                                      item.selectedSize ? `Size: ${item.selectedSize}` : '',
+                                      item.selectedColor ? `Colour: ${item.selectedColor}` : '',
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-center text-ink/70">{item.quantity}</td>
+                          <td className="px-4 py-3 text-right text-ink/70">
+                            {formatPrice(item.price, 'NPR')}
+                          </td>
+                          <td className="px-4 py-3 text-right font-medium text-ink">
+                            {formatPrice(item.price * item.quantity, 'NPR')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <dl className="space-y-2 border-t border-line bg-cream/40 p-4 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Subtotal</dt>
+                    <dd className="font-medium text-ink">
+                      {formatPrice(viewOrder.subtotal, 'NPR')}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Shipping cost</dt>
+                    <dd className="font-medium text-ink">
+                      {Number(viewOrder.shippingFee ?? viewOrder.shippingCost) === 0
+                        ? 'Free'
+                        : formatPrice(viewOrder.shippingFee ?? viewOrder.shippingCost, 'NPR')}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-muted">Discount</dt>
+                    <dd className="font-medium text-ink">
+                      {Number(viewOrder.discount) > 0
+                        ? `− ${formatPrice(viewOrder.discount, 'NPR')}`
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between border-t border-line pt-2 text-base">
+                    <dt className="font-semibold text-ink">Grand Total</dt>
+                    <dd className="font-semibold text-ink">
+                      {formatPrice(viewOrder.total ?? viewOrder.totalAmount, 'NPR')}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="mt-5 rounded-2xl border border-line bg-cream/40 p-5">
+                <p className="text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-muted">
+                  Status history
+                </p>
+                <ol className="mt-3 space-y-3">
+                  {getStatusHistory(viewOrder).map((entry, index) => (
+                    <li
+                      key={`${entry.status}-${index}`}
+                      className="flex items-start gap-3 text-sm"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full',
+                          entry.status === 'cancelled' ? 'bg-red-500' : 'bg-bronze',
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                          <p className="font-medium text-ink">{statusLabel(entry.status)}</p>
+                          <p className="text-xs text-muted">
+                            {formatOrderDateTime(entry.updatedAt)}
+                          </p>
+                        </div>
+                        <p className="text-xs leading-relaxed text-muted">
+                          Updated by {updatedByLabel(entry.updatedBy)}
+                          {entry.note ? ` · ${entry.note}` : ''}
                         </p>
                       </div>
-                      <p className="text-xs leading-relaxed text-muted">
-                        Updated by {updatedByLabel(entry.updatedBy)}
-                        {entry.note ? ` · ${entry.note}` : ''}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
 
-            <div className="mt-6 flex justify-end">
-              <Button type="button" variant="secondary" onClick={() => setViewOrder(null)}>
-                Close
-              </Button>
+              <div className="mt-6 flex justify-end border-t border-line pt-5">
+                <Button type="button" variant="secondary" onClick={() => setViewOrder(null)}>
+                  Close
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {pendingStatus ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="order-confirm-title"
-          aria-describedby="order-confirm-description"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-line bg-paper p-6 shadow-2xl sm:p-7">
-            <h2 id="order-confirm-title" className="font-display text-xl text-ink">
-              Change order status?
-            </h2>
-            <p id="order-confirm-description" className="mt-2 text-sm leading-relaxed text-ink/75">
-              {pendingStatus.status === 'cancelled'
-                ? `Cancel order ${orderDisplayId(pendingStatus.order)}? Its items will be returned to stock${
-                    pendingStatus.order.paymentStatus === 'paid'
-                      ? ' and the payment marked as refunded'
-                      : ''
-                  }.`
-                : pendingStatus.order.status === 'cancelled'
-                  ? `Reopen order ${orderDisplayId(pendingStatus.order)} and set it to ${statusLabel(pendingStatus.status)}? Its items will be reserved from stock again; if there is not enough stock the change will be rejected.`
-                  : pendingStatus.status === 'delivered'
-                    ? `Mark order ${orderDisplayId(pendingStatus.order)} as delivered? For Cash on Delivery, payment will be recorded as paid.`
-                    : pendingStatus.status === 'out_for_delivery'
-                      ? `Mark order ${orderDisplayId(pendingStatus.order)} as out for delivery? The customer will see that their parcel is on the way.`
-                      : pendingStatus.status === 'shipped'
-                        ? `Mark order ${orderDisplayId(pendingStatus.order)} as shipped? The customer will see the updated delivery progress.`
-                        : `Change order ${orderDisplayId(pendingStatus.order)} from ${statusLabel(pendingStatus.order.status)} to ${statusLabel(pendingStatus.status)}?`}
-            </p>
-            <div className="mt-6 flex flex-wrap justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setPendingStatus(null)}
-                disabled={updatingOrderId === pendingStatus.order._id}
+        {pendingStatus ? (
+          <div
+            className="animate-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="order-confirm-title"
+            aria-describedby="order-confirm-description"
+          >
+            <div className="animate-scale-in w-full max-w-md rounded-[1.75rem] border border-line bg-paper p-6 shadow-lift sm:p-7">
+              <h2
+                id="order-confirm-title"
+                className="font-display text-2xl tracking-tight text-ink"
               >
-                Keep as {statusLabel(pendingStatus.order.status)}
-              </Button>
-              <Button
-                type="button"
-                onClick={() =>
-                  applyOrderStatus(pendingStatus.order, pendingStatus.status, pendingStatus.note)
-                }
-                disabled={updatingOrderId === pendingStatus.order._id}
+                Change order status?
+              </h2>
+              <p
+                id="order-confirm-description"
+                className="mt-2.5 text-sm leading-relaxed text-ink/75"
               >
-                {updatingOrderId === pendingStatus.order._id ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Updating…
-                  </>
-                ) : (
-                  ORDER_STATUS_ACTIONS[pendingStatus.status] ??
-                  `Confirm ${statusLabel(pendingStatus.status)}`
-                )}
-              </Button>
+                {pendingStatus.status === 'cancelled'
+                  ? `Cancel order ${orderDisplayId(pendingStatus.order)}? Its items will be returned to stock${
+                      pendingStatus.order.paymentStatus === 'paid'
+                        ? ' and the payment marked as refunded'
+                        : ''
+                    }.`
+                  : pendingStatus.order.status === 'cancelled'
+                    ? `Reopen order ${orderDisplayId(pendingStatus.order)} and set it to ${statusLabel(pendingStatus.status)}? Its items will be reserved from stock again; if there is not enough stock the change will be rejected.`
+                    : pendingStatus.status === 'delivered'
+                      ? `Mark order ${orderDisplayId(pendingStatus.order)} as delivered? For Cash on Delivery, payment will be recorded as paid.`
+                      : pendingStatus.status === 'out_for_delivery'
+                        ? `Mark order ${orderDisplayId(pendingStatus.order)} as out for delivery? The customer will see that their parcel is on the way.`
+                        : pendingStatus.status === 'shipped'
+                          ? `Mark order ${orderDisplayId(pendingStatus.order)} as shipped? The customer will see the updated delivery progress.`
+                          : `Change order ${orderDisplayId(pendingStatus.order)} from ${statusLabel(pendingStatus.order.status)} to ${statusLabel(pendingStatus.status)}?`}
+              </p>
+              <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-line pt-5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setPendingStatus(null)}
+                  disabled={updatingOrderId === pendingStatus.order._id}
+                >
+                  Keep as {statusLabel(pendingStatus.order.status)}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    applyOrderStatus(
+                      pendingStatus.order,
+                      pendingStatus.status,
+                      pendingStatus.note,
+                    )
+                  }
+                  disabled={updatingOrderId === pendingStatus.order._id}
+                >
+                  {updatingOrderId === pendingStatus.order._id ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Updating…
+                    </>
+                  ) : (
+                    ORDER_STATUS_ACTIONS[pendingStatus.status] ??
+                    `Confirm ${statusLabel(pendingStatus.status)}`
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      ) : null}
-    </Container>
+        ) : null}
+      </Container>
+    </div>
   )
 }

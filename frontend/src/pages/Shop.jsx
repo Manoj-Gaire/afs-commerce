@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Filter, Search, ShoppingBag, X } from 'lucide-react'
+import { Filter, Search, ShoppingBag, SlidersHorizontal, X } from 'lucide-react'
 import { CATEGORIES, SUBCATEGORIES, normalizeCategoryKey, categoryLabel } from '../lib/products'
 import { cn } from '../lib/cn'
 import ProductCard from '../components/product/ProductCard'
@@ -24,7 +24,10 @@ const SORT_OPTIONS = [
 ]
 
 const selectClass =
-  'h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30'
+  'h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm text-ink transition-colors hover:border-line-strong focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15'
+
+const filterLabelClass =
+  'mb-2.5 block text-[0.66rem] font-semibold uppercase tracking-[0.18em] text-ink/55'
 
 export default function Shop() {
   const { category: routeCategory } = useParams()
@@ -207,12 +210,10 @@ export default function Shop() {
       : meta.subcategories
 
   const filterPanel = (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/70">
-          Shop by Category
-        </h2>
-        <div className="space-y-2">
+        <h2 className={filterLabelClass}>Shop by Category</h2>
+        <div className="space-y-1">
           {categoryFilters.map((filter) => (
             <button
               key={filter.key}
@@ -220,25 +221,25 @@ export default function Shop() {
               onClick={() => handleCategory(filter.key)}
               aria-pressed={activeCategory === filter.key}
               className={cn(
-                'flex w-full items-center justify-between rounded-xl px-4 py-2.5 text-sm transition-colors',
+                'flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/50',
                 activeCategory === filter.key
-                  ? 'bg-bronze text-white'
-                  : 'bg-paper text-ink/70 hover:bg-ink/5 hover:text-ink',
+                  ? 'bg-ink text-cream shadow-[0_8px_18px_-12px_rgba(22,19,15,0.8)]'
+                  : 'text-ink/65 hover:bg-ink/[0.045] hover:text-ink',
               )}
             >
               <span>{filter.label}</span>
               {activeCategory === filter.key ? (
-                <span className="h-2 w-2 rounded-full bg-white" aria-hidden="true" />
+                <span className="h-1.5 w-1.5 rounded-full bg-bronze-light" aria-hidden="true" />
               ) : null}
             </button>
           ))}
         </div>
       </div>
 
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/70">
+      <div className="border-t border-line pt-6">
+        <label htmlFor="shop-subcategory" className={filterLabelClass}>
           Subcategory
-        </h2>
+        </label>
         <select
           id="shop-subcategory"
           value={subcategory}
@@ -255,9 +256,9 @@ export default function Shop() {
       </div>
 
       <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/70">
+        <label htmlFor="shop-brand" className={filterLabelClass}>
           Brand
-        </h2>
+        </label>
         <select
           id="shop-brand"
           value={brand}
@@ -273,63 +274,48 @@ export default function Shop() {
         </select>
       </div>
 
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/70">
-          Color
-        </h2>
-        <select
-          id="shop-color"
-          value={color}
-          onChange={(event) => updateParams({ color: event.target.value })}
-          className={cn(selectClass, 'px-3')}
-        >
-          <option value="">Any color</option>
-          {meta.colors.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="shop-color" className={filterLabelClass}>
+            Color
+          </label>
+          <select
+            id="shop-color"
+            value={color}
+            onChange={(event) => updateParams({ color: event.target.value })}
+            className={cn(selectClass, 'px-3')}
+          >
+            <option value="">Any color</option>
+            {meta.colors.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="shop-size" className={filterLabelClass}>
+            Size
+          </label>
+          <select
+            id="shop-size"
+            value={size}
+            onChange={(event) => updateParams({ size: event.target.value })}
+            className={cn(selectClass, 'px-3')}
+          >
+            <option value="">Any size</option>
+            {meta.sizes.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/70">
-          Size
-        </h2>
-        <select
-          id="shop-size"
-          value={size}
-          onChange={(event) => updateParams({ size: event.target.value })}
-          className={cn(selectClass, 'px-3')}
-        >
-          <option value="">Any size</option>
-          {meta.sizes.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <label
-        className={cn(
-          'flex cursor-pointer items-center gap-2.5 rounded-xl border px-4 py-3 text-sm',
-          inStock ? 'border-bronze bg-bronze-soft text-ink' : 'border-line bg-paper text-ink/70',
-        )}
-      >
-        <input
-          type="checkbox"
-          checked={inStock}
-          onChange={(event) => updateParams({ inStock: event.target.checked ? 'true' : '' })}
-          className="h-4 w-4 rounded accent-bronze"
-        />
-        In stock only
-      </label>
-
-      <form onSubmit={handlePriceSubmit}>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink/70">
-          Price (NPR)
-        </h2>
+      <form onSubmit={handlePriceSubmit} className="border-t border-line pt-6">
+        <h2 className={filterLabelClass}>Price (NPR)</h2>
         <div className="flex items-center gap-2">
           <label className="sr-only" htmlFor="shop-min-price">Minimum price</label>
           <input
@@ -358,26 +344,47 @@ export default function Shop() {
         </Button>
       </form>
 
-      <label
-        className={cn(
-          'flex cursor-pointer items-center gap-2.5 rounded-xl border px-4 py-3 text-sm',
-          saleOnly ? 'border-bronze bg-bronze-soft text-ink' : 'border-line bg-paper text-ink/70',
-        )}
-      >
-        <input
-          type="checkbox"
-          checked={saleOnly}
-          onChange={(event) => updateParams({ sale: event.target.checked ? '1' : '' })}
-          className="h-4 w-4 rounded accent-bronze"
-        />
-        On sale only
-      </label>
+      <div className="space-y-2.5 border-t border-line pt-6">
+        <label
+          className={cn(
+            'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-3 text-sm font-medium transition-colors',
+            inStock
+              ? 'border-bronze/60 bg-bronze-soft/70 text-ink'
+              : 'border-line bg-paper text-ink/70 hover:border-line-strong',
+          )}
+        >
+          <input
+            type="checkbox"
+            checked={inStock}
+            onChange={(event) => updateParams({ inStock: event.target.checked ? 'true' : '' })}
+            className="h-4 w-4 rounded accent-bronze"
+          />
+          In stock only
+        </label>
+
+        <label
+          className={cn(
+            'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-3 text-sm font-medium transition-colors',
+            saleOnly
+              ? 'border-bronze/60 bg-bronze-soft/70 text-ink'
+              : 'border-line bg-paper text-ink/70 hover:border-line-strong',
+          )}
+        >
+          <input
+            type="checkbox"
+            checked={saleOnly}
+            onChange={(event) => updateParams({ sale: event.target.checked ? '1' : '' })}
+            className="h-4 w-4 rounded accent-bronze"
+          />
+          On sale only
+        </label>
+      </div>
 
       {hasActiveFilters ? (
         <button
           type="button"
           onClick={clearFilters}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-bronze hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-bronze-dark underline-offset-4 hover:underline"
         >
           <X className="h-4 w-4" aria-hidden="true" /> Clear all filters
         </button>
@@ -386,149 +393,173 @@ export default function Shop() {
   )
 
   return (
-    <Container className="py-12 sm:py-16">
-      <SectionHeading
-        eyebrow="Shop"
-        title={
-          saleOnly && activeCategory === 'all'
-            ? 'Sale'
-            : activeCategory === 'all'
-              ? 'All Products'
-              : categoryLabel(activeCategory)
-        }
-        description={
-          query
-            ? `Results for “${query}”`
-            : 'Browse the full AFS Commerce collection.'
-        }
-      />
-
-      <form onSubmit={handleSearchSubmit} role="search" className="relative mt-8 max-w-xl">
-        <label htmlFor="shop-search" className="sr-only">
-          Search products
-        </label>
-        <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+    <div className="bg-canvas">
+      <section className="relative overflow-hidden border-b border-line bg-cream/60">
+        <div
           aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-bronze/10 blur-3xl"
         />
-        <input
-          id="shop-search"
-          type="search"
-          value={searchInput}
-          onChange={handleSearchInputChange}
-          onFocus={() => setShowSuggestions(true)}
-          placeholder="Search products by name, brand or keyword…"
-          className="h-11 w-full rounded-full border border-line bg-paper pl-10 pr-24 text-sm text-ink placeholder:text-muted/80 focus:outline-none focus:ring-2 focus:ring-bronze/25"
-        />
-        <button
-          type="submit"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-ink px-4 py-1.5 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-ink-soft"
-        >
-          Search
-        </button>
-        {showSuggestions && suggestions.length > 0 ? (
-          <ul
-            className="absolute z-20 mt-2 w-full rounded-xl border border-line bg-paper shadow-lg"
-            role="listbox"
-          >
-            {suggestions.map((suggestion) => (
-              <li key={suggestion}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateParams({ q: suggestion })
-                    setSearchInput(suggestion)
-                    setShowSuggestions(false)
-                  }}
-                  className="block w-full px-4 py-2 text-left text-sm text-ink hover:bg-ink/5"
-                >
-                  {suggestion}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </form>
+        <Container className="relative py-10 sm:py-14">
+          <SectionHeading
+            eyebrow={saleOnly && activeCategory === 'all' ? 'Seasonal Sale' : 'Shop'}
+            title={
+              saleOnly && activeCategory === 'all'
+                ? 'Sale'
+                : activeCategory === 'all'
+                  ? 'All Products'
+                  : categoryLabel(activeCategory)
+            }
+            description={
+              query
+                ? `Results for “${query}”`
+                : 'Browse the full AFS Commerce collection.'
+            }
+          />
 
-      <div className="mt-10 flex flex-col gap-6 lg:flex-row">
-        <aside className="hidden w-64 shrink-0 lg:block" aria-label="Product filters">
-          {filterPanel}
-        </aside>
-
-        <main className="min-w-0 flex-1">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted" aria-live="polite">
-              {loading
-                ? 'Loading products…'
-                : `${total} ${total === 1 ? 'product' : 'products'} found`}
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setFilterOpen((open) => !open)}
-                aria-expanded={filterOpen}
-                className="inline-flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink/70 transition-colors hover:bg-ink/5 lg:hidden"
+          <form onSubmit={handleSearchSubmit} role="search" className="relative mt-7 max-w-2xl">
+            <label htmlFor="shop-search" className="sr-only">
+              Search products
+            </label>
+            <Search
+              className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              id="shop-search"
+              type="search"
+              value={searchInput}
+              onChange={handleSearchInputChange}
+              onFocus={() => setShowSuggestions(true)}
+              placeholder="Search products by name, brand or keyword…"
+              className="h-12 w-full rounded-full border border-line bg-paper pl-11 pr-28 text-sm text-ink shadow-[inset_0_1px_2px_rgba(22,19,15,0.03)] placeholder:text-muted/70 transition-all focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15"
+            />
+            <button
+              type="submit"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full bg-ink px-4 py-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em] text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+            >
+              Search
+            </button>
+            {showSuggestions && suggestions.length > 0 ? (
+              <ul
+                className="animate-scale-in absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-line bg-paper p-1.5 shadow-card"
+                role="listbox"
               >
-                <Filter className="h-4 w-4" aria-hidden="true" />
-                Filters
-              </button>
-              <label htmlFor="shop-sort" className="sr-only">
-                Sort products
-              </label>
-              <select
-                id="shop-sort"
-                value={sort}
-                onChange={(event) => updateParams({ sort: event.target.value })}
-                className="h-10 rounded-xl border border-line bg-paper px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-bronze/30"
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.key} value={option.key}>
-                    {option.label}
-                  </option>
+                {suggestions.map((suggestion) => (
+                  <li key={suggestion}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateParams({ q: suggestion })
+                        setSearchInput(suggestion)
+                        setShowSuggestions(false)
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm text-ink transition-colors hover:bg-canvas"
+                    >
+                      <Search className="h-3.5 w-3.5 shrink-0 text-bronze-dark" aria-hidden="true" />
+                      {suggestion}
+                    </button>
+                  </li>
                 ))}
-              </select>
-            </div>
-          </div>
+              </ul>
+            ) : null}
+          </form>
+        </Container>
+      </section>
 
-          {filterOpen ? (
-            <div className="mb-6 rounded-xl border border-line bg-paper p-4 lg:hidden">
+      <Container className="py-10 sm:py-14">
+        <div className="flex flex-col gap-8 lg:flex-row">
+          <aside className="hidden w-64 shrink-0 lg:block" aria-label="Product filters">
+            <div className="sticky top-32 rounded-3xl border border-line bg-paper p-5 shadow-soft">
+              <div className="mb-5 flex items-center gap-2 border-b border-line pb-4">
+                <SlidersHorizontal className="h-4 w-4 text-bronze-dark" aria-hidden="true" />
+                <h2 className="font-display text-lg text-ink">Filters</h2>
+              </div>
               {filterPanel}
             </div>
-          ) : null}
+          </aside>
 
-          {loading ? (
-            <div className="flex justify-center py-20">
-              <LoadingSpinner showLabel label="Loading products…" />
+          <div className="min-w-0 flex-1">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted" aria-live="polite">
+                {loading
+                  ? 'Loading products…'
+                  : `${total} ${total === 1 ? 'product' : 'products'} found`}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen((open) => !open)}
+                  aria-expanded={filterOpen}
+                  aria-controls="shop-mobile-filters"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-paper px-4 text-xs font-semibold uppercase tracking-[0.12em] text-ink/75 transition-colors hover:border-ink/40 hover:text-ink lg:hidden"
+                >
+                  <Filter className="h-4 w-4" aria-hidden="true" />
+                  Filters
+                </button>
+                <label htmlFor="shop-sort" className="sr-only">
+                  Sort products
+                </label>
+                <select
+                  id="shop-sort"
+                  value={sort}
+                  onChange={(event) => updateParams({ sort: event.target.value })}
+                  className="h-10 rounded-full border border-line bg-paper px-4 text-sm text-ink transition-colors hover:border-line-strong focus:border-bronze focus:outline-none focus:ring-4 focus:ring-bronze/15"
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          ) : error ? (
-            <ErrorMessage title="Products unavailable" message={error} onRetry={loadProducts} />
-          ) : products.length === 0 ? (
-            <EmptyState
-              icon={ShoppingBag}
-              title="No products found"
-              description="Try adjusting your search, price range, or browse another category."
-              action={
-                <Button variant="secondary" onClick={clearFilters}>
-                  Clear filters
+
+            {filterOpen ? (
+              <div
+                id="shop-mobile-filters"
+                className="animate-fade-in mb-6 rounded-3xl border border-line bg-paper p-5 shadow-soft lg:hidden"
+              >
+                {filterPanel}
+              </div>
+            ) : null}
+
+            {loading ? (
+              <div className="flex justify-center py-20">
+                <LoadingSpinner showLabel label="Loading products…" />
+              </div>
+            ) : error ? (
+              <ErrorMessage title="Products unavailable" message={error} onRetry={loadProducts} />
+            ) : products.length === 0 ? (
+              <EmptyState
+                icon={ShoppingBag}
+                title="No products found"
+                description="Try adjusting your search, price range, or browse another category."
+                action={
+                  <Button variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <ProductGrid>
+                {products.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </ProductGrid>
+            )}
+            {total > products.length && !loading ? (
+              <div className="mt-12 flex justify-center">
+                <Button
+                  variant="secondary"
+                  onClick={() => updateParams({ skip: String(products.length) })}
+                >
+                  Load more products
                 </Button>
-              }
-            />
-          ) : (
-            <ProductGrid>
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </ProductGrid>
-          )}
-          {total > products.length && !loading ? (
-            <div className="mt-10 flex justify-center">
-              <Button variant="secondary" onClick={() => updateParams({ skip: String(products.length) })}>
-                Load more products
-              </Button>
-            </div>
-          ) : null}
-        </main>
-      </div>
-    </Container>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </Container>
+    </div>
   )
 }

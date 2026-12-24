@@ -31,7 +31,7 @@ export default function SearchBar({
         Search products
       </label>
       <Search
-        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+        className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
         aria-hidden="true"
       />
       <input
@@ -41,14 +41,14 @@ export default function SearchBar({
         onChange={(event) => setValue(event.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        className="h-11 w-full rounded-full border border-line bg-paper pl-10 pr-10 text-sm text-ink placeholder:text-muted/80 transition-colors hover:border-line-strong focus:border-bronze focus:outline-none focus:ring-2 focus:ring-bronze/25"
+        className="h-11 w-full rounded-full border border-line bg-paper/90 pl-11 pr-10 text-sm text-ink shadow-[inset_0_1px_2px_rgba(22,19,15,0.03)] placeholder:text-muted/70 transition-all duration-200 hover:border-line-strong focus:border-bronze focus:bg-paper focus:outline-none focus:ring-4 focus:ring-bronze/15"
       />
       {value ? (
         <button
           type="button"
           onClick={handleClear}
           aria-label="Clear search"
-          className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+          className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

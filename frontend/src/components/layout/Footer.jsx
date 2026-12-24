@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowUp, Mail, MapPin } from 'lucide-react'
+import { ArrowUp, Mail, MapPin, ShieldCheck, Truck } from 'lucide-react'
 import Container from '../ui/Container'
 import Logo from './Logo'
 
@@ -99,22 +99,31 @@ export default function Footer() {
   }
 
   return (
-    <footer className="mt-auto border-t border-line bg-ink text-white">
-      <Container className="py-14 sm:py-20">
+    <footer className="relative mt-auto overflow-hidden border-t border-bronze/20 bg-ink text-white">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-bronze/15 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-bronze/10 blur-3xl"
+      />
+      <Container className="relative py-14 sm:py-20">
         <div className="grid gap-12 md:grid-cols-3 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <Logo tone="light" size="lg" to="/" />
             <p className="mt-6 max-w-sm text-sm leading-relaxed text-white/60">
-              AFS Commerce brings together quality, restraint, and design made to
-              last. Considered essentials for modern living, delivered across Nepal.
+              AFS Commerce brings together quality, restraint, and design made to last.
+              Considered essentials for modern living, delivered across Nepal.
             </p>
-            <div className="mt-6 space-y-2 text-sm text-white/70">
-              <p className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 shrink-0 text-bronze" aria-hidden="true" />
+
+            <div className="mt-7 grid max-w-md gap-2.5 text-sm text-white/70">
+              <p className="flex items-center gap-2.5">
+                <MapPin className="h-4 w-4 shrink-0 text-bronze-light" aria-hidden="true" />
                 Kathmandu, Nepal
               </p>
-              <p className="flex items-center gap-2">
-                <Mail className="h-4 w-4 shrink-0 text-bronze" aria-hidden="true" />
+              <p className="flex items-center gap-2.5">
+                <Mail className="h-4 w-4 shrink-0 text-bronze-light" aria-hidden="true" />
                 <a
                   href="mailto:support@afscommerce.com.np"
                   className="transition-colors hover:text-white"
@@ -122,19 +131,20 @@ export default function Footer() {
                   support@afscommerce.com.np
                 </a>
               </p>
-              <p className="pl-6 text-white/50">Support: Sunday–Friday, 10am–6pm NPT</p>
+              <p className="pl-6 text-white/45">Support: Sunday–Friday, 10am–6pm NPT</p>
             </div>
-            <div className="mt-6 flex gap-3">
+
+            <div className="mt-7 flex gap-2.5">
               {socialLinks.map((social) => (
                 <a
                   key={social.label}
                   href={social.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white transition-colors hover:border-bronze hover:bg-bronze focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/80 transition-all duration-200 hover:border-bronze hover:bg-bronze hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze"
                   aria-label={`AFS Commerce on ${social.label}`}
                 >
-                  <social.icon className="h-5 w-5" aria-hidden="true" />
+                  <social.icon className="h-4 w-4" aria-hidden="true" />
                 </a>
               ))}
             </div>
@@ -142,7 +152,7 @@ export default function Footer() {
 
           {columns.map((column) => (
             <div key={column.title}>
-              <h3 className="mb-6 text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-white/50">
+              <h3 className="mb-5 text-[0.66rem] font-semibold uppercase tracking-[0.24em] text-bronze-light/80">
                 {column.title}
               </h3>
               <ul className="space-y-3">
@@ -150,7 +160,7 @@ export default function Footer() {
                   <li key={link.label}>
                     <Link
                       to={link.to}
-                      className="text-sm text-white/70 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none"
+                      className="text-sm text-white/65 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none"
                     >
                       {link.label}
                     </Link>
@@ -161,20 +171,37 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="mt-16 flex flex-col gap-6 border-t border-white/10 pt-8 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-14 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-xs text-white/60">
+          <span className="inline-flex items-center gap-2">
+            <Truck className="h-4 w-4 text-bronze-light" aria-hidden="true" />
+            Free delivery over NPR 5,000
+          </span>
+          <span className="hidden h-3 w-px bg-white/15 sm:block" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-bronze-light" aria-hidden="true" />
+            Cash on Delivery across Nepal
+          </span>
+          <span className="hidden h-3 w-px bg-white/15 sm:block" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-bronze-light" aria-hidden="true" />
+            7-day easy returns
+          </span>
+        </div>
+
+        <div className="mt-10 flex flex-col gap-5 border-t border-white/10 pt-8 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between">
           <p>© {year} AFS Commerce. All rights reserved. Prices in NPR.</p>
           <div className="flex gap-6">
-            <Link to="/privacy" className="hover:text-white">
+            <Link to="/privacy" className="transition-colors hover:text-white">
               Privacy Policy
             </Link>
-            <Link to="/terms" className="hover:text-white">
+            <Link to="/terms" className="transition-colors hover:text-white">
               Terms &amp; Conditions
             </Link>
           </div>
           <button
             type="button"
             onClick={backToTop}
-            className="inline-flex items-center gap-2 self-start rounded-full border border-white/15 px-3 py-1.5 text-[0.68rem] uppercase tracking-[0.14em] text-white/70 transition-colors hover:border-bronze hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze sm:self-auto"
+            className="inline-flex items-center gap-2 self-start rounded-full border border-white/15 px-3.5 py-1.5 text-[0.64rem] font-semibold uppercase tracking-[0.16em] text-white/70 transition-colors hover:border-bronze hover:bg-bronze/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze sm:self-auto"
           >
             Back to top <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

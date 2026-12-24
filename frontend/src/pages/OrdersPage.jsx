@@ -37,26 +37,26 @@ function OrderProgressBar({ order }) {
 
   if (cancelled) {
     return (
-      <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs font-medium text-red-700">
-        <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> This order was cancelled.
+      <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50/70 px-3.5 py-2.5 text-xs font-medium text-red-700">
+        <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> This order was cancelled.
       </div>
     )
   }
 
   return (
     <div className="mt-4">
-      <div className="flex items-center gap-1" aria-hidden="true">
+      <div className="flex items-center gap-1.5" aria-hidden="true">
         {ORDER_TIMELINE.map((step, index) => (
           <span
             key={step}
             className={cn(
-              'h-1.5 flex-1 rounded-full',
+              'h-1.5 flex-1 rounded-full transition-colors',
               index <= activeIndex ? 'bg-bronze' : 'bg-line',
             )}
           />
         ))}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em]">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[0.66rem] font-semibold uppercase tracking-[0.14em]">
         <span className={activeIndex >= 0 ? 'text-bronze-dark' : 'text-muted'}>
           {ORDER_TIMELINE_META[order.status]?.label ?? statusLabel(order.status)}
         </span>
@@ -153,179 +153,185 @@ export default function OrdersPage() {
   }
 
   return (
-    <Container className="py-12 sm:py-16">
-      <SectionHeading
-        eyebrow="Orders"
-        title="My Orders"
-        description="Track your purchases, check delivery progress and review your order details."
-      />
-
-      {placed ? (
-        <SuccessMessage
-          className="mt-8"
-          title="Order placed successfully"
-          message="Thank you for shopping with AFS Commerce. Your order is being prepared for cash-on-delivery dispatch."
+    <div className="bg-canvas">
+      <Container className="py-10 sm:py-14 lg:py-16">
+        <SectionHeading
+          eyebrow="Orders"
+          title="My Orders"
+          description="Track your purchases, check delivery progress and review your order details."
         />
-      ) : null}
 
-      {notice ? <SuccessMessage className="mt-6" title="Order updated" message={notice} /> : null}
-
-      <div className="mt-10">
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <LoadingSpinner showLabel label="Loading your orders…" />
-          </div>
-        ) : error ? (
-          <ErrorMessage title="Orders unavailable" message={error} onRetry={loadOrders} />
-        ) : orders.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title="No orders yet"
-            description="Your order history will appear here once you place your first order."
-            action={
-              <Button as={Link} to="/shop" variant="secondary">
-                Start Shopping
-              </Button>
-            }
+        {placed ? (
+          <SuccessMessage
+            className="mt-8"
+            title="Order placed successfully"
+            message="Thank you for shopping with AFS Commerce. Your order is being prepared for cash-on-delivery dispatch."
           />
-        ) : (
-          <div className="space-y-5">
-            {orders.map((order) => {
-              const itemCount = (order.items ?? []).reduce(
-                (sum, item) => sum + (item.quantity ?? 0),
-                0,
-              )
-              const displayId = orderDisplayId(order)
-              const cancellable = canCancelOrder(order.status)
-              const address = order.shippingAddress ?? {}
+        ) : null}
 
-              return (
-                <article
-                  key={order._id}
-                  className="rounded-xl border border-line bg-paper p-5 sm:p-6"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="break-all font-display text-lg text-ink">
-                        Order {displayId}
-                      </h2>
-                      <p className="mt-0.5 text-xs text-muted">
-                        Placed {formatOrderDate(order.createdAt)} · {itemCount}{' '}
-                        {itemCount === 1 ? 'item' : 'items'} · {paymentMethodLabel(order.paymentMethod)}
-                      </p>
-                      <p className="mt-1 font-mono text-[0.68rem] text-muted/80">{order._id}</p>
-                    </div>
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-wider',
-                        STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
-                      )}
-                    >
-                      {order.status === 'delivered' ? (
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : null}
-                      {statusLabel(order.status)}
-                    </span>
-                  </div>
+        {notice ? (
+          <SuccessMessage className="mt-6" title="Order updated" message={notice} />
+        ) : null}
 
-                  <OrderProgressBar order={order} />
+        <div className="mt-10">
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <LoadingSpinner showLabel label="Loading your orders…" />
+            </div>
+          ) : error ? (
+            <ErrorMessage title="Orders unavailable" message={error} onRetry={loadOrders} />
+          ) : orders.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="No orders yet"
+              description="Your order history will appear here once you place your first order."
+              action={
+                <Button as={Link} to="/shop" variant="secondary">
+                  Start Shopping
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-5">
+              {orders.map((order) => {
+                const itemCount = (order.items ?? []).reduce(
+                  (sum, item) => sum + (item.quantity ?? 0),
+                  0,
+                )
+                const displayId = orderDisplayId(order)
+                const cancellable = canCancelOrder(order.status)
+                const address = order.shippingAddress ?? {}
 
-                  <ul className="mt-4 flex flex-wrap gap-3">
-                    {(order.items ?? []).map((item, index) => (
-                      <li
-                        key={`${item.product}-${index}`}
-                        className="flex items-center gap-2.5 rounded-lg border border-line bg-canvas/60 py-2 pl-2 pr-3"
-                      >
-                        {item.image ? (
-                          <img
-                            src={item.image}
-                            alt=""
-                            className="h-10 w-9 rounded-md object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className="flex h-10 w-9 items-center justify-center rounded-md bg-line/60">
-                            <Package className="h-4 w-4 text-muted" aria-hidden="true" />
-                          </span>
+                return (
+                  <article
+                    key={order._id}
+                    className="rounded-[1.75rem] border border-line bg-paper p-5 shadow-soft transition-shadow duration-300 hover:shadow-card sm:p-7"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="break-all font-display text-xl tracking-tight text-ink sm:text-2xl">
+                          Order {displayId}
+                        </h2>
+                        <p className="mt-1 text-xs text-muted">
+                          Placed {formatOrderDate(order.createdAt)} · {itemCount}{' '}
+                          {itemCount === 1 ? 'item' : 'items'} ·{' '}
+                          {paymentMethodLabel(order.paymentMethod)}
+                        </p>
+                        <p className="mt-1 font-mono text-[0.68rem] text-muted/70">{order._id}</p>
+                      </div>
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-wider',
+                          STATUS_STYLES[order.status] ?? STATUS_STYLES.pending,
                         )}
-                        <span className="text-sm">
-                          <span className="block font-medium text-ink">{item.name}</span>
-                          <span className="text-xs text-muted">
-                            Qty {item.quantity} × {formatPrice(item.price, 'NPR')}
-                          </span>
-                          {item.selectedSize || item.selectedColor ? (
-                            <span className="mt-0.5 block text-[0.68rem] text-muted/80">
-                              {[
-                                item.selectedSize ? `Size: ${item.selectedSize}` : '',
-                                item.selectedColor ? `Colour: ${item.selectedColor}` : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          ) : null}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <div className="mt-4 flex flex-col gap-4 border-t border-line pt-4 text-sm lg:flex-row lg:items-center lg:justify-between">
-                    <p className="text-xs leading-relaxed text-muted">
-                      {[address.address, address.city, address.district, address.province, address.country]
-                        .filter(Boolean)
-                        .join(', ') || '—'}
-                    </p>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                      <p className="font-semibold text-ink sm:text-right">
-                        Total: {formatPrice(order.total, 'NPR')}
-                        <span className="mt-0.5 block text-xs font-normal text-muted">
-                          {paymentMethodLabel(order.paymentMethod)} · Payment{' '}
-                          {paymentStatusLabel(order.paymentStatus).toLowerCase()}
-                        </span>
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {cancellable ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelError('')
-                              setCancelTarget(order)
-                            }}
-                            className="inline-flex h-9 items-center justify-center rounded-full border border-red-200 bg-red-50 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-red-700 transition-colors hover:border-red-300 hover:bg-red-100"
-                          >
-                            Cancel Order
-                          </button>
+                      >
+                        {order.status === 'delivered' ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         ) : null}
-                        <Button
-                          as={Link}
-                          to={`/orders/${order._id}#order-progress`}
-                          variant="secondary"
-                          size="sm"
+                        {statusLabel(order.status)}
+                      </span>
+                    </div>
+
+                    <OrderProgressBar order={order} />
+
+                    <ul className="mt-5 flex flex-wrap gap-3">
+                      {(order.items ?? []).map((item, index) => (
+                        <li
+                          key={`${item.product}-${index}`}
+                          className="flex items-center gap-3 rounded-2xl border border-line bg-canvas/60 py-2 pl-2 pr-3.5"
                         >
-                          <Truck className="h-3.5 w-3.5" aria-hidden="true" /> Track Order
-                        </Button>
-                        <Button as={Link} to={`/orders/${order._id}`} size="sm">
-                          View Details <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
+                          {item.image ? (
+                            <img
+                              src={item.image}
+                              alt=""
+                              className="h-12 w-10 rounded-xl object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className="flex h-12 w-10 items-center justify-center rounded-xl bg-line/60">
+                              <Package className="h-4 w-4 text-muted" aria-hidden="true" />
+                            </span>
+                          )}
+                          <span className="text-sm">
+                            <span className="block font-medium text-ink">{item.name}</span>
+                            <span className="text-xs text-muted">
+                              Qty {item.quantity} × {formatPrice(item.price, 'NPR')}
+                            </span>
+                            {item.selectedSize || item.selectedColor ? (
+                              <span className="mt-0.5 block text-[0.68rem] text-muted/80">
+                                {[
+                                  item.selectedSize ? `Size: ${item.selectedSize}` : '',
+                                  item.selectedColor ? `Colour: ${item.selectedColor}` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            ) : null}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="mt-5 flex flex-col gap-4 border-t border-line pt-5 text-sm lg:flex-row lg:items-center lg:justify-between">
+                      <p className="max-w-md text-xs leading-relaxed text-muted">
+                        {[address.address, address.city, address.district, address.province, address.country]
+                          .filter(Boolean)
+                          .join(', ') || '—'}
+                      </p>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                        <p className="font-semibold text-ink sm:text-right">
+                          Total: {formatPrice(order.total, 'NPR')}
+                          <span className="mt-0.5 block text-xs font-normal text-muted">
+                            {paymentMethodLabel(order.paymentMethod)} · Payment{' '}
+                            {paymentStatusLabel(order.paymentStatus).toLowerCase()}
+                          </span>
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {cancellable ? (
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              onClick={() => {
+                                setCancelError('')
+                                setCancelTarget(order)
+                              }}
+                            >
+                              Cancel Order
+                            </Button>
+                          ) : null}
+                          <Button
+                            as={Link}
+                            to={`/orders/${order._id}#order-progress`}
+                            variant="secondary"
+                            size="sm"
+                          >
+                            <Truck className="h-3.5 w-3.5" aria-hidden="true" /> Track Order
+                          </Button>
+                          <Button as={Link} to={`/orders/${order._id}`} size="sm">
+                            View Details <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        )}
-      </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </div>
 
-      <CancelOrderDialog
-        key={cancelTarget?._id ?? 'closed'}
-        order={cancelTarget}
-        busy={cancelling}
-        error={cancelError}
-        onClose={() => {
-          if (!cancelling) setCancelTarget(null)
-        }}
-        onConfirm={handleCancel}
-      />
-    </Container>
+        <CancelOrderDialog
+          key={cancelTarget?._id ?? 'closed'}
+          order={cancelTarget}
+          busy={cancelling}
+          error={cancelError}
+          onClose={() => {
+            if (!cancelling) setCancelTarget(null)
+          }}
+          onConfirm={handleCancel}
+        />
+      </Container>
+    </div>
   )
 }

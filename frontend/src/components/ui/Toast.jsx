@@ -31,51 +31,62 @@ export function ToastProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
-  const value = useMemo(() => ({ toasts, toast, dismiss }), [
-    toasts,
-    toast,
-    dismiss,
-  ])
+  const value = useMemo(() => ({ toasts, toast, dismiss }), [toasts, toast, dismiss])
 
   const IconByType = (type) => {
     switch (type) {
       case 'success':
-        return <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+        return <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
       case 'error':
-        return <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
+        return <AlertCircle className="h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
       default:
-        return <CheckCircle2 className="h-5 w-5 shrink-0 text-bronze" />
+        return <CheckCircle2 className="h-5 w-5 shrink-0 text-bronze" aria-hidden="true" />
     }
   }
 
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+      <div
+        className="pointer-events-none fixed bottom-5 right-5 z-[90] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col gap-2.5 sm:top-5 sm:bottom-auto"
+        aria-live="polite"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
+            role="status"
             className={cn(
-              'pointer-events-auto flex w-full max-w-xs items-start gap-3 rounded-xl border p-4 text-sm shadow-lg',
+              'animate-fade-up pointer-events-auto flex w-full items-start gap-3 rounded-2xl border bg-paper/95 p-4 text-sm shadow-card backdrop-blur',
               t.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                ? 'border-emerald-200/80'
                 : t.type === 'error'
-                ? 'border-red-200 bg-red-50 text-red-800'
-                : 'border-bronze-soft bg-bronze-soft text-ink',
+                  ? 'border-red-200/80'
+                  : 'border-bronze/30',
             )}
           >
-            <div className="mt-0.5 shrink-0">{IconByType(t.type)}</div>
-            <div className="flex-1">
-              {t.title ? <p className="font-semibold">{t.title}</p> : null}
+            <span
+              className={cn(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+                t.type === 'success'
+                  ? 'bg-emerald-50'
+                  : t.type === 'error'
+                    ? 'bg-red-50'
+                    : 'bg-bronze-soft',
+              )}
+            >
+              {IconByType(t.type)}
+            </span>
+            <div className="min-w-0 flex-1 pt-0.5">
+              {t.title ? <p className="font-semibold text-ink">{t.title}</p> : null}
               {t.message ? (
-                <p className="mt-0.5 leading-relaxed">{t.message}</p>
+                <p className="mt-0.5 leading-relaxed text-muted">{t.message}</p>
               ) : null}
             </div>
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="ml-2 shrink-0 opacity-60 hover:opacity-100 transition-colors"
-              aria-label="Dismiss"
+              className="ml-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60"
+              aria-label="Dismiss notification"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
